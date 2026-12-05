@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101a27" />
+    <meta name="description" content="Um calendário do Advento em 3D, guardado numa cabana de inverno." />
+    <title>Dezembro, para ti</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="experience" id="experience">
+      <canvas id="scene" aria-label="Cabana de inverno em 3D. Clica na porta para entrar."></canvas>
+
+      <header class="topbar" aria-label="Calendário do Advento">
+        <a class="wordmark" href="#" aria-label="Dezembro, para ti — início">
+          <span class="wordmark-mark" aria-hidden="true">✳</span>
+          <span>dezembro, para ti</span>
+        </a>
+        <div class="day-status" id="day-status">A preparar dezembro</div>
+      </header>
+
+      <section class="welcome-panel" id="welcome-panel" aria-labelledby="welcome-title">
+        <p class="eyebrow"><span class="eyebrow-line"></span> um lugar só nosso</p>
+        <h1 id="welcome-title">Há uma cabana<br />à tua espera.</h1>
+        <p class="welcome-copy">Vinte e cinco pequenas supresas guardadas à volta de uma árvore. Descobre-as ao longo dos dias que passam</p>
+        <button class="enter-button" id="enter-button" type="button">
+          <span>Entrar na cabana</span><span aria-hidden="true">↗</span>
+        </button>
+        <div class="welcome-note"><span class="sparkle" aria-hidden="true">✦</span> A porta está aberta para ti</div>
+      </section>
+
+      <div class="interior-hint" id="interior-hint" aria-live="polite">
+        <span class="hint-dot" aria-hidden="true"></span> Arrasta para olhar à volta
+      </div>
+      <button class="leave-button" id="leave-button" type="button" hidden>
+        <span aria-hidden="true">←</span> Sair da cabana
+      </button>
+
+      <aside class="audio-player" aria-label="Leitor de música">
+        <button class="play-button" id="music-toggle" type="button" aria-label="Reproduzir música" title="Reproduzir ou pausar">
+          <svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.6a.8.8 0 0 1 1.2-.7l8.1 5.1a1.2 1.2 0 0 1 0 2l-8.1 5.1a.8.8 0 0 1-1.2-.7z" /></svg>
+          <svg class="pause-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 4.7c0-.5.4-.9.9-.9h1.8c.5 0 .9.4.9.9v10.6c0 .5-.4.9-.9.9H6.4a.9.9 0 0 1-.9-.9zm6.2 0c0-.5.4-.9.9-.9h1.8c.5 0 .9.4.9.9v10.6c0 .5-.4.9-.9.9h-1.8a.9.9 0 0 1-.9-.9z" /></svg>
+        </button>
+        <div class="track-info">
+          <span class="track-label">aqui toca o nosso som...</span>
+          <span class="track-state" id="track-state">carrega para ouvir</span>
+        </div>
+        <label class="volume-control" for="music-volume" aria-label="Volume da música">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8v4h3l4 3V5L6 8H3zm9.2-.8a4 4 0 0 1 0 5.6m2-7.6a7 7 0 0 1 0 9.6" /></svg>
+          <input id="music-volume" type="range" min="0" max="1" value="0.34" step="0.01" />
+        </label>
+        <audio id="music" src="./assets/audio/nosso-som.mp3" preload="metadata" loop></audio>
+      </aside>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+      <section class="modal-backdrop" id="modal-backdrop" aria-hidden="true">
+        <article class="gift-modal" id="gift-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+          <button class="modal-close" id="modal-close" type="button" aria-label="Fechar">×</button>
+          <div class="modal-copy" id="modal-copy"></div>
+        </article>
+      </section>
+
+      <div class="webgl-message" id="webgl-message" hidden>
+        <span class="webgl-icon" aria-hidden="true">✦</span>
+        <p>Este navegador não conseguiu abrir a cabana em 3D.</p>
+        <span>Tenta abrir a página no Chrome, Edge ou Safari com aceleração gráfica ativa.</span>
+      </div>
+
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/three@0.152.2/build/three.min.js'"></script>
+    <script src="./data/calendario.js"></script>
+    <script src="./data/fotos-inline.js"></script>
+    <script src="./data/shared-config.js"></script>
+    <script src="./main.js"></script>
+  </body>
+</html>
