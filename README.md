@@ -9,7 +9,7 @@ O site pode ser publicado diretamente no GitHub Pages sem base de dados:
 3. Seleciona a branch `main` e a pasta `/ (root)`.
 4. Guarda as definições e abre o endereço `https://<utilizador>.github.io/<nome-do-repositorio>/`.
 
-Neste modo, cada navegador/dispositivo guarda automaticamente as prendas abertas e as respostas no `localStorage`. Ao voltar a abrir o mesmo link nesse mesmo dispositivo e navegador, o progresso reaparece.
+Neste endereço GitHub Pages, a sincronização partilhada está desligada: cada dispositivo e perfil de navegador guarda as suas próprias prendas abertas e respostas no `localStorage`. O progresso de um dispositivo não aparece nos outros. Ao voltar a abrir o link no mesmo dispositivo e perfil de navegador, o progresso reaparece.
 
 O mesmo site serve duas cabanas independentes. Cada uma tem o seu próprio projeto Cloudflare Pages e a sua própria base de dados D1:
 
