@@ -113,7 +113,6 @@ const OrbitControls = class {
   }
 };
 
-// Ativa apenas localmente para pré-visualizar o calendário completo.
 const MODO_TESTE_DESBLOQUEAR_TUDO = false;
 const DEBUG = MODO_TESTE_DESBLOQUEAR_TUDO;
 const LOVE_HEART_UNLOCK_DATE = new Date(2026, 11, 25);

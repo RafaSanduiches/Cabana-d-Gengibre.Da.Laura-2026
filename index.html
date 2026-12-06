@@ -11,10 +11,16 @@
   <body>
     <main class="experience" id="experience">
       <canvas id="scene" aria-label="Cabana de inverno em 3D. Clica na porta para entrar."></canvas>
+      <div class="orientation-prompt" role="status">
+        <span class="orientation-phone" aria-hidden="true"></span>
+        <p>Roda o telemóvel na horizontal para entrar na cabana.</p>
+      </div>
 
       <header class="topbar" aria-label="Calendário do Advento">
         <a class="wordmark" href="#" aria-label="Dezembro, para ti — início">
-          <span class="wordmark-mark" aria-hidden="true">✳</span>
+          <svg class="wordmark-mark" aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M12 1.5 14.7 8.4 22 8.8 16.3 13.5 18.2 20.6 12 16.6 5.8 20.6 7.7 13.5 2 8.8 9.3 8.4Z" />
+          </svg>
           <span>dezembro, para ti</span>
         </a>
         <div class="day-status" id="day-status">A preparar dezembro</div>
