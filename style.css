@@ -100,6 +100,7 @@ button { color: inherit; }
   left: clamp(26px, 10.1vw, 145px);
   width: min(390px, calc(100vw - 48px));
   transform: translateY(-45%);
+  pointer-events: none;
   transition: opacity 500ms ease, transform 700ms cubic-bezier(.2, .75, .2, 1);
 }
 
@@ -156,6 +157,7 @@ button { color: inherit; }
   background: #f0d7aa;
   box-shadow: 0 7px 30px rgba(16, 20, 23, 0.15);
   cursor: pointer;
+  pointer-events: auto;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.035em;
@@ -504,6 +506,20 @@ button { color: inherit; }
     font-size: 21px;
     line-height: 1.5;
   }
+}
+
+@media (orientation: landscape) and (max-height: 500px), (max-width: 700px) and (orientation: landscape) {
+  .audio-player {
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    left: auto;
+    min-width: 0;
+    gap: 0;
+    border-radius: 999px;
+    padding: 7px;
+  }
+  .audio-player .track-info,
+  .audio-player .volume-control { display: none; }
 }
 
 @keyframes rotate-phone {

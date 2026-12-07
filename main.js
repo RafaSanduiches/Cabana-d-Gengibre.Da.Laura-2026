@@ -1217,6 +1217,12 @@ function buildCabinExterior(group, interactive) {
   const doorPivot = new THREE.Group();
   doorPivot.position.set(-0.74, 0.4, 3.86);
   group.add(doorPivot);
+  const doorTouchTarget = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.35, 3.2),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, side: THREE.DoubleSide, depthWrite: false })
+  );
+  doorTouchTarget.position.set(0.74, 1.25, 0.12);
+  doorPivot.add(doorTouchTarget);
   const doorPanel = addMesh(doorPivot, new THREE.BoxGeometry(1.44, 2.4, 0.17), material('#4f372e', { emissive: '#8f5729', emissiveIntensity: 0.14 }), [0.72, 1.2, 0]);
   doorPanel.castShadow = true;
   addMesh(doorPivot, new THREE.BoxGeometry(1.19, 2.12, 0.035), material('#bd8551', { roughness: 0.82 }), [0.72, 1.21, 0.1]);
