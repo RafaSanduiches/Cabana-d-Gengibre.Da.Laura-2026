@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#101a27" />
     <meta name="description" content="Um calendário do Advento em 3D, guardado numa cabana de inverno." />
     <title>Dezembro, para ti</title>
-    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./style.css?v=shimi-20261208" />
   </head>
   <body>
     <main class="experience" id="experience">
@@ -43,6 +43,11 @@
         <span aria-hidden="true">←</span> Sair da cabana
       </button>
 
+      <div class="zoom-controls" role="group" aria-label="Controlos de zoom">
+        <button class="zoom-button" id="zoom-out" type="button" aria-label="Diminuir zoom" title="Diminuir zoom"><span aria-hidden="true">&#8722;</span></button>
+        <button class="zoom-button" id="zoom-in" type="button" aria-label="Aumentar zoom" title="Aumentar zoom"><span aria-hidden="true">+</span></button>
+      </div>
+
       <aside class="audio-player" aria-label="Leitor de música">
         <button class="play-button" id="music-toggle" type="button" aria-label="Reproduzir música" title="Reproduzir ou pausar">
           <svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.6a.8.8 0 0 1 1.2-.7l8.1 5.1a1.2 1.2 0 0 1 0 2l-8.1 5.1a.8.8 0 0 1-1.2-.7z" /></svg>
@@ -75,10 +80,10 @@
       </div>
 
     </main>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/three@0.152.2/build/three.min.js'"></script>
-    <script src="./data/calendario.js"></script>
+    <script src="./vendor/three.min.js?v=0.152.2"></script>
+    <script src="./data/calendario.js?v=day25-mystery-20261207"></script>
     <script src="./data/fotos-inline.js"></script>
     <script src="./data/shared-config.js"></script>
-    <script src="./main.js"></script>
+    <script src="./main.js?v=shimi-20261208"></script>
   </body>
 </html>

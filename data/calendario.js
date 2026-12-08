@@ -82,7 +82,7 @@ Porque no final de tudo, faz um bom final no nosso diario` },
   ], 'Os dias contigo baseiam-se em fazer memórias, e neste dia fizemos várias. Como sempre alinhaste em tudo: fomos à piscina mesmo com o frio que estava, andámos de bike, jogámos ping-pong, falhámos miseravelmente a fazer panquecas e fomos ver patinhos num lago. Tu fazes cada dia especial e, mesmo sem estas atividades, sei que teria feito um grande dia e memória apenas pela tua presença. Eu amo-te muito ;)') },
   { day: 23, type: 'Prenda', content: 'Fale com o seu menino Rafael Boboca de Souza para discutir como procederam sobre a recibimento da prenda presencialmente' },
   { day: 24, type: 'Encontro', content: 'Encontro mistério revelado: Noite de cinema onde quisermos (casa ou cinema), onde entra o vale de escolhermos gomas que o outro mais gosta, snacks e bebida' },
-  { day: 25, type: 'Prenda', content: 'Fale com o seu menino Rafael Boboca de Souza para discutir como procederam sobre a recibimento da prenda presencialmente' }
+  { day: 25, type: '???', content: 'Nunca mais me chames de idiota...idiota.' }
 ];
 
 window.FOTOS_PERMANENTES = [
