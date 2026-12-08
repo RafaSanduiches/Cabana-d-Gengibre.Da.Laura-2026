@@ -886,7 +886,7 @@ function startExperience() {
       controls.target.copy(sequence.toTarget);
       camera.lookAt(controls.target);
       letterSequence = null;
-      const message = '"Um presente que vale por dois, festa a dobrar, prenda pela metade."\nParabéns Laurinha.\nConsiderado um dia mau para fazer anos mas sempre será especial porque são os TEUS anos.\nVindo do Polo Norte.\nEnviada 30 de Novembro.\nDe: Pai Natal,\nPra: Namorada incrivel de Rafael Souza';
+      const message = '"Um presente que vale por dois, festa a dobrar, prenda pela metade."\nParabéns Laurinha.\nConsiderado um dia mau para fazer anos mas sempre será especial porque são os TEUS anos.\nVindo do Polo Norte.\nEnviada 30 de Novembro.\nDe: Pai Natal,\nPara: bumbu do Rafael';
       $('#gift-modal').classList.remove('is-gift-opening');
       $('#gift-modal').classList.add('is-mystery-letter');
       $('#modal-copy').innerHTML = `<p id="modal-title" class="letter-message modal-message">${escapeHtml(message)}</p>`;
@@ -2030,13 +2030,13 @@ function buildMysteryInterior(group, interactive) {
     addMesh(sofa, new THREE.DodecahedronGeometry(0.5, 0), foam, [x, y, z], [0.2, 0.3, -0.25], [sx, sy, sz]);
   }
   const letter = buildMysteryFloorFinds(group, interactive);
-  const flakesCount = 28;
+  const flakesCount = 64;
   const flakePositions = new Float32Array(flakesCount * 3);
   const flakeSpeeds = new Float32Array(flakesCount);
   for (let i = 0; i < flakesCount; i++) {
     const trailProgress = i / (flakesCount - 1);
-    flakePositions[i * 3] = -0.54 + randomBetween(-0.24, 0.24) + trailProgress * randomBetween(-0.35, 0.35);
-    flakePositions[i * 3 + 1] = 0.9 + randomBetween(-0.32, 0.62) + trailProgress * randomBetween(-0.25, 0.25);
+    flakePositions[i * 3] = -0.54 + randomBetween(-0.24, 0.24) + trailProgress * randomBetween(-0.75, 0.75);
+    flakePositions[i * 3 + 1] = randomBetween(0.65, 4.25);
     flakePositions[i * 3 + 2] = 1.34 - trailProgress * 2.6;
     flakeSpeeds[i] = randomBetween(0.25, 0.5);
   }
@@ -2055,7 +2055,7 @@ function buildMysteryInterior(group, interactive) {
         positions[i * 3 + 2] -= (0.32 + flakeSpeeds[i] * 0.7) * delta;
         if (positions[i * 3 + 2] < -2.4 || positions[i * 3 + 1] < 0.08) {
           positions[i * 3] = -0.54 + randomBetween(-0.14, 0.14);
-          positions[i * 3 + 1] = 0.9 + randomBetween(-0.18, 0.18);
+          positions[i * 3 + 1] = randomBetween(0.65, 4.25);
           positions[i * 3 + 2] = randomBetween(0.85, 1.45);
         }
       }
