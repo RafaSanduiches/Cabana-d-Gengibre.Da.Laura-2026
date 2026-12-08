@@ -886,7 +886,7 @@ function startExperience() {
       controls.target.copy(sequence.toTarget);
       camera.lookAt(controls.target);
       letterSequence = null;
-      const message = '"Um presente que vale por dois, festa a dobrar, prenda pela metade."\nParabéns Laurinha.\nConsiderado um dia mau para fazer anos mas sempre será especial porque são os TEUS anos.\nVindo do Polo Norte.\nEnviada 30 de Novembro.\nDe: Pai Natal,\nPara: bumbu do Rafael';
+      const message = '"Um presente que vale por dois, festa a dobrar, prenda pela metade."\nParabéns Laurinha.\nConsiderado um dia mau para fazer anos mas sempre será especial porque são os TEUS anos.\nVindo do Polo Norte.\nEnviada 30 de Novembro.\nDe: Pai Natal,\nPara: Namorada do Bumbum do Rafael';
       $('#gift-modal').classList.remove('is-gift-opening');
       $('#gift-modal').classList.add('is-mystery-letter');
       $('#modal-copy').innerHTML = `<p id="modal-title" class="letter-message modal-message">${escapeHtml(message)}</p>`;
