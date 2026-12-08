@@ -2146,14 +2146,6 @@ function buildMysteryFloorFinds(group, interactive) {
   makeSliceLayer(0.36, 0.26, 0.31, 0.045, 0.18, '#f4dfb9');
   makeSliceLayer(0.37, 0.27, 0.33, 0.15, 0.225, '#d99b60');
   makeSliceLayer(0.36, 0.26, 0.31, 0.045, 0.375, '#69aeb7');
-  addMesh(cake, new THREE.SphereGeometry(1, 12, 8), material('#a83f3c', { roughness: 0.48 }), [0, 0.46, 0], [0, 0, 0], [0.075, 0.065, 0.075]);
-  const cherryStemCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.49, 0),
-    new THREE.Vector3(0.025, 0.535, 0),
-    new THREE.Vector3(0.055, 0.555, 0.015)
-  ]);
-  addMesh(cake, new THREE.TubeGeometry(cherryStemCurve, 8, 0.009, 4, false), material('#52754a', { roughness: 0.8 }), [0, 0, 0]);
-  addMesh(cake, new THREE.SphereGeometry(1, 8, 6), material('#557c4e', { roughness: 0.82 }), [0.08, 0.525, 0.015], [0, 0, 0.3], [0.055, 0.012, 0.025]);
 
   const hitSurface = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.28), new THREE.MeshBasicMaterial({
     transparent: true, opacity: 0, colorWrite: false, depthWrite: false, side: THREE.DoubleSide
