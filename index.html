@@ -10,7 +10,7 @@
   </head>
   <body>
     <main class="experience" id="experience">
-      <canvas id="scene" aria-label="Cabana de inverno em 3D. Clica na porta para entrar."></canvas>
+      <canvas id="scene" aria-label="Cabana de inverno e casinha de passaro em 3D. Clica na porta ou no ninho para entrar."></canvas>
       <div class="orientation-prompt" role="status">
         <span class="orientation-phone" aria-hidden="true"></span>
         <p>Roda o telemóvel na horizontal para entrar na cabana.</p>
@@ -34,6 +34,7 @@
           <span>Entrar na cabana</span><span aria-hidden="true">↗</span>
         </button>
         <div class="welcome-note">A porta está aberta para ti</div>
+        <div class="birdhouse-note">Descobre a casinha de inverno junto &#224; parede direita.</div>
       </section>
 
       <div class="interior-hint" id="interior-hint" aria-live="polite">
@@ -79,10 +80,13 @@
       </div>
 
     </main>
-    <script src="./vendor/three.min.js?v=0.152.2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.152.2/three.min.js"></script>
+    <script>
+      if (!window.THREE) document.write('<script src="./vendor/three.min.js?v=0.152.2"><\/script>');
+    </script>
     <script src="./data/calendario.js?v=day25-mystery-20261207"></script>
     <script src="./data/fotos-inline.js"></script>
     <script src="./data/shared-config.js"></script>
-    <script src="./main.js?v=secondary-cabin-zoom-20261209"></script>
+    <script src="./script.js?v=secondary-cabin-zoom-20261209"></script>
   </body>
 </html>

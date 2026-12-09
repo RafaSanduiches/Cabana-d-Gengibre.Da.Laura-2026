@@ -179,6 +179,13 @@ button { color: inherit; }
   letter-spacing: 0.08em;
 }
 
+.birdhouse-note {
+  max-width: 290px;
+  margin-top: 12px;
+  color: rgba(255, 247, 233, 0.72);
+  font-size: 11px;
+  line-height: 1.55;
+}
 
 .interior-hint {
   position: absolute;
@@ -534,39 +541,6 @@ button { color: inherit; }
   .single-photo img { max-height: 43vh; }
 }
 
-@media (orientation: portrait) {
-  .experience > :not(.orientation-prompt) { display: none !important; }
-  .orientation-prompt {
-    position: absolute;
-    z-index: 20;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 30px;
-    padding: 32px;
-    background: radial-gradient(ellipse at 50% 42%, #2b3d48, #101923 74%);
-    text-align: center;
-  }
-  .orientation-phone {
-    width: 43px;
-    height: 74px;
-    border: 2px solid var(--gold);
-    border-radius: 8px;
-    box-shadow: inset 0 0 0 3px rgba(231, 196, 140, 0.1), 0 0 24px rgba(231, 196, 140, 0.16);
-    animation: rotate-phone 1.8s ease-in-out infinite alternate;
-  }
-  .orientation-prompt p {
-    max-width: 280px;
-    margin: 0;
-    color: var(--cream);
-    font-family: 'Playfair Display', Georgia, serif;
-    font-size: 21px;
-    line-height: 1.5;
-  }
-}
-
 @media (orientation: landscape) and (max-height: 500px), (max-width: 700px) and (orientation: landscape) {
   .audio-player {
     right: max(14px, env(safe-area-inset-right));
@@ -593,6 +567,19 @@ button { color: inherit; }
   .welcome-panel { transform: translateY(-39%) scale(0.9); transform-origin: left center; }
   .welcome-panel.is-hidden { transform: translate(-20px, -39%) scale(0.9); }
   .audio-player { bottom: 17px; }
+}
+
+@media (orientation: portrait) and (max-width: 700px) {
+  .orientation-prompt { display: none; }
+  .welcome-panel { top: 46%; left: 7vw; width: min(390px, 86vw); }
+  .welcome-panel h1 { font-size: clamp(42px, 11vw, 58px); }
+  .welcome-copy { max-width: 31ch; font-size: 12px; }
+  .topbar { padding: max(15px, env(safe-area-inset-top)) 18px 15px; }
+  .day-status { max-width: 52vw; }
+  .audio-player { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; min-width: 0; }
+  .zoom-controls { bottom: max(86px, calc(env(safe-area-inset-bottom) + 77px)); left: 14px; }
+  .leave-button { top: max(62px, calc(env(safe-area-inset-top) + 54px)); right: 14px; }
+  .interior-hint { top: max(64px, calc(env(safe-area-inset-top) + 55px)); }
 }
 
 @media (pointer: coarse) and (max-width: 1024px) and (orientation: landscape) and (max-height: 540px) {
