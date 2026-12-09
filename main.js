@@ -397,8 +397,7 @@ function startFallbackExperience() {
   }
 
   function drawInside(time) {
-    const wall = context.createLinearGradient(0, 0, width, height);
-    wall.addColorStop(0, '#392c28'); wall.addColorStop(1, '#72503a');
+    const wall = context.createLinearGradient(0, 0, width, height);    wall.addColorStop(0, '#392c28'); wall.addColorStop(1, '#72503a');
     context.fillStyle = wall; context.fillRect(0, 0, width, height);
     context.strokeStyle = 'rgba(245,206,151,.17)'; context.lineWidth = 2;
     for (let y = 40; y < height * 0.76; y += 52) { context.beginPath(); context.moveTo(0, y); context.lineTo(width, y); context.stroke(); }
@@ -797,8 +796,7 @@ function startExperience() {
   }
 
   function enterCabin() {
-    if (roomState !== 'outside' || transitioning) return;
-    requestLandscapeLock();
+    if (roomState !== 'outside' || transitioning) return;    requestLandscapeLock();
     startAudioOnce();
     doorTargetAngle = -0.82;
     const from = camera.position.clone();
@@ -978,6 +976,8 @@ function startExperience() {
       controls.outsideLookOnly = roomState === 'outside';
       controls.enabled = roomState === 'outside' || roomState === 'inside' || roomState === 'mystery-inside';
       controls.target.set(roomState === 'mystery-inside' ? -13 : 2.7, roomState === 'inside' ? 1.58 : roomState === 'mystery-inside' ? 1.4 : 2.8, roomState === 'mystery-inside' ? -7 : 0);
+      // Mantém a câmara dentro da casa secundária ao afastar o zoom.
+      controls.maxDistance = roomState === 'mystery-inside' ? 3.2 : 3.9;
       if (controls.enabled) controls.update();
       else camera.lookAt(controls.target);
       if (roomState === 'outside') doorTargetAngle = -0.35;
@@ -1192,13 +1192,12 @@ function startExperience() {
       <p class="modal-category category-${category}">${escapeHtml(item.type)}${item.date ? ` <span>· ${escapeHtml(item.date)}</span>` : ''}</p>
       <h2 id="modal-title">${escapeHtml(heading)}</h2>
       ${content}${photos}
-      <p class="modal-signoff">com carinho <span aria-hidden="true">✦</span></p>`;
+      <p class="modal-signoff">com carinho</p>`;
     openModal();
   }
 
   function showQuestion(item, justSaved = false) {
-    $('#gift-modal').classList.remove('is-gift-opening');
-    const answer = answers[item.day] || '';
+    $('#gift-modal').classList.remove('is-gift-opening');    const answer = answers[item.day] || '';
     const modalCopy = $('#modal-copy');
     modalCopy.innerHTML = `
       <p class="modal-eyebrow">uma pequena pergunta para guardar</p>
@@ -1213,7 +1212,7 @@ function startExperience() {
         <button class="answer-save" type="submit">${answer ? 'Atualizar papel na parede' : 'Guardar resposta na parede'} <span aria-hidden="true">↗</span></button>
       <p class="answer-feedback" role="status">${justSaved ? 'Resposta guardada. O papel já está na parede.' : SHARED_STATE_ENABLED ? 'A resposta fica partilhada com quem abrir esta ligação e aparece no papel da cabana.' : 'A resposta fica guardada neste navegador e aparece no papel da cabana.'}</p>
       </form>
-      <p class="modal-signoff">com carinho <span aria-hidden="true">✦</span></p>`;
+      <p class="modal-signoff">com carinho</p>`;
     openModal();
   }
 
@@ -1270,7 +1269,7 @@ function startExperience() {
       <h2 class="photo-modal-title" id="modal-title">${escapeHtml(photo.title)}</h2>
       <figure class="single-photo"><img src="${source}" alt="${escapeHtml(photo.title)}" /><figcaption>${escapeHtml(photo.description)}</figcaption></figure>
       ${day ? `<p class="photo-day-note">Recordação do dia ${day}</p>` : ''}
-      <p class="modal-signoff">com carinho <span aria-hidden="true">✦</span></p>`;
+      <p class="modal-signoff">com carinho</p>`;
     openModal();
   }
 
@@ -1307,7 +1306,7 @@ function startExperience() {
       <p class="modal-category category-poema">com amor</p>
       <h2 id="modal-title">Para o nosso futuro</h2>
       <p class="modal-message">${escapeHtml(message)}</p>
-      <p class="modal-signoff">Feito com amor por Rafael Teixeira <span aria-hidden="true">✦</span></p>`;
+      <p class="modal-signoff">Feito com amor por Rafael Teixeira</p>`;
     openModal();
   }
 
@@ -1597,8 +1596,7 @@ function buildFarCabin(group, position, scale, interactive = null) {
     windowRoot.userData.toggle = () => {
       const active = coldGlow.intensity === 0;
       coldGlow.intensity = active ? 1.4 : 0;
-      glass.emissiveIntensity = active ? 0.38 : 0.04;
-    };
+      glass.emissiveIntensity = active ? 0.38 : 0.04;    };
     interactive.push(windowRoot);
   }
   addMesh(cabin, new THREE.IcosahedronGeometry(1.05, 1), material('#f1f3eb'), [-0.1, 0.24, 0.2], [0, 0, 0], [1.9, 0.32, 1.65]);
@@ -1997,8 +1995,7 @@ function buildMysteryInterior(group, interactive) {
   dog.position.set(0, 2.85, -3.74);
   dog.scale.setScalar(0.82);
   dog.userData.kind = 'mystery-dog';
-  const dogHitTarget = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.05, 0.9), new THREE.MeshBasicMaterial({
-    transparent: true, opacity: 0, colorWrite: false, depthWrite: false
+  const dogHitTarget = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.05, 0.9), new THREE.MeshBasicMaterial({    transparent: true, opacity: 0, colorWrite: false, depthWrite: false
   }));
   dogHitTarget.position.y = 0.24;
   dog.add(dogHitTarget);
@@ -2397,8 +2394,7 @@ function buildDogTrophy(group) {
   tongueShape.quadraticCurveTo(-0.06, 0.02, -0.048, -0.02);
   tongueShape.quadraticCurveTo(0, -0.105, 0.048, -0.02);
   tongueShape.quadraticCurveTo(0.06, 0.02, 0.05, 0.055);
-  tongueShape.quadraticCurveTo(0, 0.075, -0.05, 0.055);
-  const tongue = new THREE.Mesh(new THREE.ShapeGeometry(tongueShape, 14), pink);
+  tongueShape.quadraticCurveTo(0, 0.075, -0.05, 0.055);  const tongue = new THREE.Mesh(new THREE.ShapeGeometry(tongueShape, 14), pink);
   tongue.position.set(0, -0.18, 0.532);
   tongue.castShadow = true;
   mount.add(tongue);
@@ -2797,8 +2793,7 @@ function buildSurfboard(group) {
       bevelSize: 0.014,
       bevelThickness: 0.012,
       curveSegments: 18,
-      steps: 1
-    }),
+      steps: 1    }),
     new THREE.MeshStandardMaterial({ color: '#d9d0ba', roughness: 0.48, metalness: 0.06 })
   );
   body.castShadow = true;
@@ -3197,8 +3192,7 @@ function buildWallFrames(group, loader, interactive, unlockedThrough) {
   const wood = material('#b28558', { roughness: 0.7, metalness: 0.08 });
   for (const slot of slots) {
     const item = CALENDARIO.find((gift) => gift.day === slot.day);
-    const photo = item.photos[slot.photo];
-    const isLeft = slot.side === 'left';
+    const photo = item.photos[slot.photo];    const isLeft = slot.side === 'left';
     const x = isLeft ? -3.9 : 3.9;
     const rotationY = isLeft ? Math.PI / 2 : -Math.PI / 2;
     const height = Math.min(1.16, 1.02 / slot.aspect);
@@ -3597,8 +3591,7 @@ function drawCanvasLines(context, lines, x, y, lineHeight, maxLines) {
     while (last && context.measureText(`${last}…`).width > context.canvas.width - x * 2) last = last.slice(0, -1);
     visibleLines[maxLines - 1] = `${last}…`;
   }
-  visibleLines.forEach((line, index) => context.fillText(line, x, y + index * lineHeight, context.canvas.width - x * 2));
-  return y + visibleLines.length * lineHeight;
+  visibleLines.forEach((line, index) => context.fillText(line, x, y + index * lineHeight, context.canvas.width - x * 2));  return y + visibleLines.length * lineHeight;
 }
 
 function makeLockedTexture() {
@@ -3619,10 +3612,8 @@ function makeLockedTexture() {
   context.fillStyle = '#e5d6b3';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.font = '48px Georgia, serif';
-  context.fillText('✦', 160, 137);
   context.font = '16px Georgia, serif';
-  context.fillText('MEMÓRIA', 160, 190);
+  context.fillText('MEMÓRIA', 160, 160);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;

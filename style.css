@@ -179,7 +179,6 @@ button { color: inherit; }
   letter-spacing: 0.08em;
 }
 
-.sparkle { color: var(--gold); font-size: 12px; }
 
 .interior-hint {
   position: absolute;
@@ -412,7 +411,6 @@ button { color: inherit; }
 .category-pergunta { color: #d3b6eb; }
 .category-pergunta::before { content: '◇'; }
 .category-memória { color: #f0cf91; }
-.category-memória::before { content: '✦'; }
 .category-encontro { color: #a9d8ca; }
 .category-encontro::before { content: '⌖'; }
 .category-vale { color: #f0a98e; }
@@ -427,7 +425,6 @@ button { color: inherit; }
 .modal-message { white-space: pre-line; }
 .modal-text { font-family: 'DM Sans', 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.9; white-space: normal; }
 .modal-signoff { margin: 25px 0 0; color: rgba(245, 224, 188, 0.56); font-family: 'Playfair Display', Georgia, serif; font-size: 14px; font-style: italic; }
-.modal-signoff span { padding-left: 5px; color: var(--gold); font-style: normal; }
 
 .gift-modal.is-gift-opening { width: min(590px, 100%); text-align: center; }
 .gift-opening { position: relative; min-height: 390px; padding-top: 2px; text-align: center; }
@@ -498,7 +495,6 @@ button { color: inherit; }
 }
 
 .webgl-message[hidden] { display: none; }
-.webgl-icon { color: var(--gold); font-size: 29px; }
 .webgl-message p { max-width: 420px; margin: 17px 0 8px; font-family: 'Playfair Display', Georgia, serif; font-size: 27px; }
 .webgl-message span:last-child { max-width: 390px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 
