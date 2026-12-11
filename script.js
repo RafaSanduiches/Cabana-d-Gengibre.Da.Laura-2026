@@ -31,7 +31,8 @@ const OrbitControls = class {
     this.outsideLookOnly = false;
     this.outsideThetaMin = -Infinity;
     this.outsideThetaMax = Infinity;
-    this.outsidePhi = null;
+    this.outsidePhiMin = 0;
+    this.outsidePhiMax = Math.PI;
     this.outsideRadiusMin = 0;
     this.outsideRadiusMax = Infinity;
     this.thetaMin = null;
@@ -56,7 +57,7 @@ const OrbitControls = class {
     window.addEventListener('pointerup', (event) => this.onPointerUp(event));
     window.addEventListener('pointercancel', (event) => this.onPointerUp(event));
   }
-
+ 
   onPointerDown(event) {
     if (!this.enabled || event.button !== 0) return;
     if (event.pointerType === 'touch') {
@@ -94,8 +95,9 @@ const OrbitControls = class {
     }
     if (!this.enabled || !this.dragging || event.pointerId !== this.pointerId) return;
     const height = Math.max(1, this.domElement.clientHeight);
-    this.deltaTheta -= (event.clientX - this.lastX) * (2 * Math.PI / height);
-    if (!this.outsideLookOnly) this.deltaPhi -= (event.clientY - this.lastY) * (2 * Math.PI / height);
+    const rotationSpeed = (this.outsideLookOnly ? Math.PI : 2 * Math.PI) / height;
+    this.deltaTheta -= (event.clientX - this.lastX) * rotationSpeed;
+    this.deltaPhi -= (event.clientY - this.lastY) * rotationSpeed;
     this.lastX = event.clientX;
     this.lastY = event.clientY;
   }
@@ -111,7 +113,7 @@ const OrbitControls = class {
   }
 
   onWheel(event) {
-    if (!this.enabled || this.outsideLookOnly) return;
+    if (!this.enabled) return;
     event.preventDefault();
     this.zoom(event.deltaY > 0);
   }
@@ -121,8 +123,12 @@ const OrbitControls = class {
   }
 
   zoomBy(scale) {
-    if (!this.enabled || this.outsideLookOnly || scale === 1) return;
+    if (!this.enabled || scale === 1) return;
     scale = THREE.MathUtils.clamp(scale, 0.75, 1.33);
+    if (this.outsideLookOnly) {
+      this.radiusScale *= scale;
+      return;
+    }
     const zoomingOut = scale > 1;
     const distance = this.object.position.distanceTo(this.target);
     let updateFov = false;
@@ -143,9 +149,13 @@ const OrbitControls = class {
     this.spherical.setFromVector3(this.offset);
     const damping = this.enableDamping ? this.dampingFactor : 1;
     this.spherical.theta += this.deltaTheta * damping;
-    if (this.outsideLookOnly && this.outsidePhi !== null) {
+    if (this.outsideLookOnly) {
       this.spherical.theta = THREE.MathUtils.clamp(this.spherical.theta, this.outsideThetaMin, this.outsideThetaMax);
-      this.spherical.phi = this.outsidePhi;
+      this.spherical.phi = THREE.MathUtils.clamp(
+        this.spherical.phi + this.deltaPhi * damping,
+        this.outsidePhiMin,
+        this.outsidePhiMax
+      );
     } else {
       this.spherical.phi += this.deltaPhi * damping;
       if (this.thetaMin !== null && this.thetaMax !== null) {
@@ -180,6 +190,103 @@ const $ = (selector) => document.querySelector(selector);
 const canvas = $('#scene');
 const experience = $('#experience');
 const music = $('#music');
+const musicTrackLabel = $('.track-label');
+const MUSIC_TRACKS = [
+  { id: 'rita-lee-minha-vida', title: 'Rita Lee · Minha vida', src: './assets/audio/nosso-som.mp3' },
+  { id: 'vitor-kley-o-sol', title: 'Vitor Kley · O Sol', src: './assets/audio/vitor-kley-o-sol.mp3' },
+  { id: 'tempo-perdido', title: 'Tempo Perdido', src: './assets/audio/tempo-perdido.mp3' },
+  { id: 'tim-bernardes-a-balada', title: 'Tim Bernardes · A Balada de Tim Bernardes', src: './assets/audio/tim-bernardes-a-balada.mp3' },
+  { id: 'raul-seixas-maluco-beleza', title: 'Raul Seixas · Maluco Beleza', src: './assets/audio/raul-seixas-maluco-beleza.mp3' }
+];
+const MUSIC_LAST_TRACK_KEY = 'laura-music-last-start-v1';
+const MUSIC_LAST_ORDER_KEY = 'laura-music-last-order-v1';
+let musicQueue = [];
+let currentMusicTrack = null;
+let musicOrderAtStart = [];
+let pendingMusicOrder = null;
+
+function readMusicHistory(key) {
+  try { return window.localStorage.getItem(key) || ''; } catch { return ''; }
+}
+
+function musicOrderSignature(order) {
+  return order.join('>');
+}
+
+function shuffledMusicOrder(avoidTrackId, avoidSignature) {
+  const previousTrackId = avoidTrackId ?? readMusicHistory(MUSIC_LAST_TRACK_KEY);
+  const previousSignature = avoidSignature ?? readMusicHistory(MUSIC_LAST_ORDER_KEY);
+  let order = [...MUSIC_TRACKS];
+  for (let attempt = 0; attempt < 120; attempt++) {
+    order = [...MUSIC_TRACKS];
+    for (let index = order.length - 1; index > 0; index--) {
+      const swapIndex = Math.floor(Math.random() * (index + 1));
+      [order[index], order[swapIndex]] = [order[swapIndex], order[index]];
+    }
+    const signature = musicOrderSignature(order.map((track) => track.id));
+    if (order[0]?.id !== previousTrackId && signature !== previousSignature) return order;
+  }
+  return order;
+}
+
+function updateMusicControls() {
+  const playing = !music.paused;
+  $('#music-toggle').classList.toggle('is-playing', playing);
+  $('#music-toggle').setAttribute('aria-label', playing ? 'Pausar música' : 'Reproduzir música');
+  $('#track-state').textContent = playing ? 'a tocar para nós' : 'em pausa';
+}
+
+function setCurrentMusicTrack(track) {
+  currentMusicTrack = track;
+  music.src = track.src;
+  music.load();
+  musicTrackLabel.textContent = track.title;
+  musicTrackLabel.title = track.title;
+}
+
+function initializeMusicQueue() {
+  const order = shuffledMusicOrder();
+  currentMusicTrack = order[0];
+  musicQueue = order.slice(1);
+  musicOrderAtStart = order.map((track) => track.id);
+  pendingMusicOrder = [...musicOrderAtStart];
+  setCurrentMusicTrack(currentMusicTrack);
+}
+
+function advanceMusicTrack(playImmediately = true) {
+  if (!musicQueue.length) {
+    const nextOrder = shuffledMusicOrder(
+      currentMusicTrack?.id,
+      musicOrderSignature(musicOrderAtStart)
+    );
+    musicQueue = nextOrder;
+    musicOrderAtStart = nextOrder.map((track) => track.id);
+    pendingMusicOrder = [...musicOrderAtStart];
+  }
+  currentMusicTrack = musicQueue.shift();
+  if (pendingMusicOrder) pendingMusicOrder = [currentMusicTrack.id, ...musicQueue.map((track) => track.id)];
+  setCurrentMusicTrack(currentMusicTrack);
+  if (!playImmediately) return;
+  music.volume = Number($('#music-volume').value);
+  music.play().then(updateMusicControls).catch(() => {
+    $('#track-state').textContent = 'carrega para ouvir';
+  });
+}
+
+function rememberMusicSequenceStart() {
+  if (!pendingMusicOrder || !currentMusicTrack) return;
+  try {
+    window.localStorage.setItem(MUSIC_LAST_TRACK_KEY, currentMusicTrack.id);
+    window.localStorage.setItem(MUSIC_LAST_ORDER_KEY, musicOrderSignature(pendingMusicOrder));
+  } catch { /* A fila continua sem memória entre visitas se o armazenamento estiver bloqueado. */ }
+  pendingMusicOrder = null;
+}
+
+initializeMusicQueue();
+music.addEventListener('play', rememberMusicSequenceStart);
+music.addEventListener('ended', () => advanceMusicTrack(true));
+$('#music-next').addEventListener('click', () => advanceMusicTrack(!music.paused));
+
 const opened = SHARED_STATE_ENABLED ? new Set() : loadOpenedGifts();
 const answers = SHARED_STATE_ENABLED ? {} : loadAnswers();
 let isDecember = new Date().getMonth() === 11;
@@ -460,25 +567,69 @@ function startExperience() {
   controls.maxDistance = 3.9;
   controls.target.set(2.7, 2.8, 0);
   camera.lookAt(controls.target);
-  const outsideSpherical = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+  function setOutsideCameraLimits(position, target) {
+    const spherical = new THREE.Spherical().setFromVector3(position.clone().sub(target));
+    controls.outsideThetaMin = spherical.theta - 0.58;
+    controls.outsideThetaMax = spherical.theta + 0.58;
+    controls.outsidePhiMin = Math.max(controls.minPolarAngle, spherical.phi - 0.25);
+    controls.outsidePhiMax = Math.min(controls.maxPolarAngle, spherical.phi + 0.2);
+    controls.outsideRadiusMin = spherical.radius * 0.75;
+    controls.outsideRadiusMax = spherical.radius * 1.2;
+  }
   controls.outsideLookOnly = true;
-  controls.outsideThetaMin = -1.85;
-  controls.outsideThetaMax = 1.05;
-  controls.outsidePhi = outsideSpherical.phi;
-  controls.outsideRadiusMin = outsideSpherical.radius - 0.015;
-  controls.outsideRadiusMax = outsideSpherical.radius + 0.015;
+  setOutsideCameraLimits(camera.position, controls.target);
   controls.enabled = true;
 
+  const observatoryCenter = Observatory3D.roomCenter;
+  const grandmaGarageCenter = new THREE.Vector3(31, 0, 5);
+  const outsideMapViews = {
+    gingerbread: {
+      position: new THREE.Vector3(12.7, 7.6, 15.5),
+      target: new THREE.Vector3(2.7, 2.8, 0)
+    },
+    abandoned: {
+      position: new THREE.Vector3(-7, 5.6, 2.5),
+      target: new THREE.Vector3(-13, 2, -7)
+    },
+    observatory: {
+      position: new THREE.Vector3(observatoryCenter.x + 7, 9, observatoryCenter.z + 10.5),
+      target: new THREE.Vector3(observatoryCenter.x, 4, observatoryCenter.z)
+    },
+    'grandma-garage': {
+      position: new THREE.Vector3(grandmaGarageCenter.x + 5.3, 6.8, grandmaGarageCenter.z + 20),
+      target: new THREE.Vector3(grandmaGarageCenter.x, 3, grandmaGarageCenter.z)
+    }
+  };
+
   const outside = new THREE.Group();
+  const gingerbreadSite = new THREE.Group();
+  const abandonedSite = new THREE.Group();
+  const observatorySite = new THREE.Group();
+  const grandmaGarageSite = new THREE.Group();
+  grandmaGarageSite.position.copy(grandmaGarageCenter);
+  outside.add(gingerbreadSite, abandonedSite, observatorySite, grandmaGarageSite);
   const inside = new THREE.Group();
   const mysteryInside = new THREE.Group();
   const nestInside = new THREE.Group();
+  const observatoryInside = new THREE.Group();
   inside.position.x = 2.7;
   mysteryInside.position.set(-13, 0, -7);
-  scene.add(outside, inside, mysteryInside, nestInside);
+  scene.add(outside, inside, mysteryInside, nestInside, observatoryInside);
   inside.visible = false;
   mysteryInside.visible = false;
   nestInside.visible = false;
+  observatoryInside.visible = false;
+  let activeOutsideLocation = 'gingerbread';
+
+  function setOutsideLocation(location) {
+    activeOutsideLocation = location;
+    gingerbreadSite.visible = location === 'gingerbread';
+    abandonedSite.visible = location === 'abandoned';
+    observatorySite.visible = location === 'observatory';
+    grandmaGarageSite.visible = location === 'grandma-garage';
+    experience.classList.toggle('is-away-location', location !== 'gingerbread');
+    $('#welcome-panel').classList.toggle('is-hidden', location !== 'gingerbread');
+  }
 
   scene.add(new THREE.HemisphereLight('#d8efff', '#293342', 1.45));
   const moon = new THREE.DirectionalLight('#c7ddff', 1.6);
@@ -494,22 +645,38 @@ function startExperience() {
   const textureLoader = new THREE.TextureLoader();
   textureLoader.crossOrigin = undefined;
   const interactive = [];
-  const snow = buildOutside(outside, interactive);
+  const snow = buildOutside(outside, interactive, grandmaGarageCenter);
   const chimneySmoke = buildChimneySmoke(outside);
-  const door = buildCabinExterior(outside, interactive);
+  const door = buildCabinExterior(gingerbreadSite, interactive);
   // Ajusta estes parâmetros em buildWinterBirdhouse para a posição na parede direita.
-  const birdhouseFx = buildWinterBirdhouse(outside, nestInside, interactive);
+  const birdhouseFx = buildWinterBirdhouse(gingerbreadSite, nestInside, interactive);
+  buildFarCabin(abandonedSite, [-13, 0, -7], 0.72, interactive);
+  const abandonedPath = material('#dbe5e6', { roughness: 1 });
+  for (let step = 0; step < 7; step++) {
+    const z = -1.15 - step * 0.68;
+    const x = -13 + Math.sin(step * 0.72) * 0.22;
+    addMesh(abandonedSite, new THREE.DodecahedronGeometry(0.43 + (step % 3) * 0.05, 0), abandonedPath,
+      [x, -0.13, z], [0, step * 0.28, 0], [1.25, 0.16, 0.82]);
+  }
+  const observatoryExteriorFx = Observatory3D.buildExterior(observatorySite, interactive);
+  const observatoryFx = Observatory3D.buildRoom(observatoryInside, interactive);
+  buildGrandmaGarage(grandmaGarageSite);
   const indoorFx = buildInterior(inside, textureLoader, interactive, unlockedThrough, isLoveHeartUnlocked());
   const mysteryFx = buildMysteryInterior(mysteryInside, interactive);
   const mysteryLetter = mysteryFx.letter;
+  setOutsideLocation(activeOutsideLocation);
+  const telescopeView = ObservatoryView.create();
+  let observatoryReturn = null;
+  let cabinReturn = null;
+  let telescopeViewOpen = false;
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2(10, 10);
-  const exteriorParallax = new THREE.Vector2();
   const clock = new THREE.Clock();
   let pendingTouchTap = null;
   const activeSceneTouches = new Set();
 
   let roomState = 'outside';
+  let locationMapOpen = false;
   let transitioning = false;
   let letterSequence = null;
   let mysteryLetterOpen = false;
@@ -518,6 +685,8 @@ function startExperience() {
   let hoverRoot = null;
   let transitionData = null;
   let birdhouseReturn = null;
+  let observatoryHatchOpen = false;
+  let hatchCinematic = null;
   let doorAngle = 0;
   let doorTargetAngle = -0.35;
   let fireNoise = null;
@@ -530,6 +699,49 @@ function startExperience() {
   let sharedSyncBusy = false;
   let sharedWritesPending = 0;
   let sharedSyncErrorShown = false;
+  const observatoryControls = ObservatoryControls.create({
+    lauraNpc: observatoryFx.lauraNpc,
+    player: observatoryFx.player,
+    sol: observatoryFx.sol,
+    navigation: observatoryFx.navigation,
+    floorState: observatoryFx.floorState,
+    stairTargets: {
+      ground: observatoryFx.stairsHit.userData.target,
+      upper: observatoryFx.stairsDownHit.userData.target
+    },
+    interior: observatoryInside,
+    camera,
+    canvas: renderer.domElement,
+    actionButton: $('#observatory-action'),
+    crouchButton: $('#observatory-crouch'),
+    speechBubble: $('#character-dialogue'),
+    speech3d: observatoryFx.speech3d,
+    joystick: $('#observatory-joystick'),
+    joystickKnob: $('#observatory-joystick-knob'),
+    movementButtons: [...document.querySelectorAll('[data-move-direction]')],
+    scopeButtons: [...document.querySelectorAll('[data-scope-direction]')],
+    moonButton: $('#telescope-moon'),
+    telescopes: [observatoryFx.telescope, observatoryExteriorFx.telescope],
+    experience,
+    telescopeTarget: observatoryFx.telescopeHit.userData.target,
+    onAction: interactObservatory,
+    onMoon: openMoonView,
+    onScopeAim: (x, y, direction) => telescopeView.setAim(x, y, direction),
+    canUseTelescope: () => observatoryHatchOpen,
+    onPrompt: (prompt) => {
+      if (roomState !== 'observatory-inside') return;
+      const upperFloor = observatoryFx.floorState.current === 'upper';
+      const floorHint = upperFloor ? 'anel telescópio' : 'clica nas escadas para subir';
+      $('#interior-hint').lastChild.textContent = prompt
+        ? ` ${prompt} · WASD mover · Shift para agachar · controlos táteis · ${floorHint} `
+        : ` Arrasta para olhar · WASD mover · Shift para agachar · controlos táteis · ${floorHint} `;
+    }
+  });
+  telescopeView.setOnClose(() => {
+    telescopeViewOpen = false;
+    observatoryControls.setScopeViewActive(false);
+    observatoryControls.setActive(true);
+  });
 
   updateDayStatus();
   updateChimneyState();
@@ -537,15 +749,32 @@ function startExperience() {
 
   $('#enter-button').addEventListener('click', () => enterCabin());
   $('#leave-button').addEventListener('click', () => leaveCabin());
-  $('#leave-button').textContent = '← Voltar ao exterior';
-  window.addEventListener('keydown', (event) => {
-    if (roomState !== 'outside' || transitioning || $('#modal-backdrop').classList.contains('is-open')
-      || event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
-    const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
-    if (!direction) return;
-    event.preventDefault();
-    controls.deltaTheta += direction * 0.11;
+  $('#map-open').addEventListener('click', openLocationMap);
+  $('#map-close').addEventListener('click', () => closeLocationMap());
+  $('#map-overlay').addEventListener('click', (event) => {
+    if (event.target === $('#map-overlay')) closeLocationMap();
   });
+  document.querySelectorAll('[data-map-location]').forEach((button) => {
+    button.addEventListener('click', () => visitMapLocation(button.dataset.mapLocation));
+  });
+  window.addEventListener('keydown', (event) => {
+    const key = event.key.toLowerCase();
+    if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    if (key === 'm' && roomState === 'outside' && !transitioning) {
+      if (locationMapOpen) closeLocationMap();
+      else openLocationMap();
+      event.preventDefault();
+      return;
+    }
+    if (locationMapOpen || roomState !== 'outside' || transitioning || $('#modal-backdrop').classList.contains('is-open')) return;
+    const horizontal = key === 'arrowleft' || key === 'a' ? -1 : key === 'arrowright' || key === 'd' ? 1 : 0;
+    const vertical = key === 'arrowup' || key === 'w' ? -1 : key === 'arrowdown' || key === 's' ? 1 : 0;
+    if (!horizontal && !vertical) return;
+    event.preventDefault();
+    controls.deltaTheta += horizontal * 0.08;
+    controls.deltaPhi += vertical * 0.06;
+  });
+  $('#leave-button').textContent = '← Voltar ao exterior';
   $('#zoom-in').addEventListener('click', () => controls.zoom(false));
   $('#zoom-out').addEventListener('click', () => controls.zoom(true));
   $('#music-toggle').addEventListener('click', toggleMusic);
@@ -557,6 +786,16 @@ function startExperience() {
     if (event.target === $('#modal-backdrop')) closeModal();
   });
   document.addEventListener('keydown', (event) => {
+    if (locationMapOpen && event.key === 'Escape') {
+      closeLocationMap();
+      event.preventDefault();
+      return;
+    }
+    if (telescopeViewOpen && (event.key === 'Escape' || event.key.toLowerCase() === 'e')) {
+      closeTelescopeView();
+      event.preventDefault();
+      return;
+    }
     if (event.key === 'Escape') closeModal();
   });
 
@@ -706,7 +945,6 @@ function startExperience() {
     const bounds = renderer.domElement.getBoundingClientRect();
     pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
     pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
-    if (event.pointerType === 'mouse' && roomState === 'outside') exteriorParallax.set(pointer.x, pointer.y);
     if (!transitioning && !letterSequence && !mysteryLetterOpen) updateHover();
   }
 
@@ -720,7 +958,6 @@ function startExperience() {
     }
     activateInteractiveAtPointer(event);
   }
-
   function trackTouchTap(event) {
     if (event.pointerType !== 'touch' || !pendingTouchTap || event.pointerId !== pendingTouchTap.id) return;
     if (Math.hypot(event.clientX - pendingTouchTap.x, event.clientY - pendingTouchTap.y) > 10) {
@@ -746,7 +983,7 @@ function startExperience() {
   }
 
   function activateInteractiveAtPointer(event) {
-    if (transitioning || letterSequence || mysteryLetterOpen || $('#modal-backdrop').classList.contains('is-open')) return;
+    if (transitioning || hatchCinematic || letterSequence || mysteryLetterOpen || $('#modal-backdrop').classList.contains('is-open')) return;
     const bounds = renderer.domElement.getBoundingClientRect();
     pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
     pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
@@ -761,13 +998,21 @@ function startExperience() {
     if (root.userData.kind === 'photo') showPhoto(root.userData.photo, root.userData.day);
     if (root.userData.kind === 'answer-paper') {
       const question = CALENDARIO.find((item) => item.day === root.userData.day);
-      if (question) {
-        showQuestion(question);
-      }
+      if (question) showQuestion(question);
     }
     if (root.userData.kind === 'locked-frame') showToast(`Esta fotografia aparece quando abrires a prenda do dia ${root.userData.day}.`);
     if (root.userData.kind === 'door') enterCabin();
     if (root.userData.kind === 'birdhouse') enterBirdhouse();
+    if (root.userData.kind === 'observatory-door') enterObservatory();
+    if (root.userData.kind === 'observatory-telescope') useObservatoryTelescope(true);
+    if (root.userData.kind === 'observatory-hatch') openObservatoryHatch();
+    if (root.userData.kind === 'observatory-poem') showObservatoryPoem();
+    if (root.userData.kind === 'observatory-star-note') showLauraStarNote();
+    if (root.userData.kind === 'observatory-sol' && !observatoryControls.petSol()) showToast('Aproxima-te do Sol para lhe fazer festinhas.');
+    if (root.userData.kind === 'laura-npc') observatoryControls.talkToLaura();
+    if (root.userData.kind === 'observatory-exit') leaveCabin();
+    if (root.userData.kind === 'observatory-stairs-up') changeObservatoryFloor('upper');
+    if (root.userData.kind === 'observatory-stairs-down') changeObservatoryFloor('ground');
     if (root.userData.kind === 'bird') birdhouseFx.react();
     if (root.userData.kind === 'mystery-window') {
       root.userData.toggle();
@@ -776,7 +1021,6 @@ function startExperience() {
     if (root.userData.kind === 'mystery-paper') openMysteryLetter();
     if (root.userData.kind === 'mystery-dog') showShimiBone();
   }
-
   function updateHover() {
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObjects(interactiveForCurrentRoom(), true)[0];
@@ -790,33 +1034,84 @@ function startExperience() {
   }
 
   function interactiveForCurrentRoom() {
+    if (hatchCinematic) return [];
+    if (roomState === 'outside') {
+      const locationKinds = activeOutsideLocation === 'gingerbread'
+        ? ['door', 'birdhouse']
+        : activeOutsideLocation === 'abandoned'
+          ? ['mystery-window']
+          : activeOutsideLocation === 'observatory'
+            ? ['observatory-door']
+            : [];
+      return interactive.filter((root) => locationKinds.includes(root.userData.kind));
+    }
     if (roomState === 'birdhouse-inside') {
       return interactive.filter((root) => root.userData.kind === 'bird');
     }
-    return interactive.filter((root) => roomState === 'outside'
-      ? root.userData.kind === 'door' || root.userData.kind === 'mystery-window' || root.userData.kind === 'birdhouse'
-      : roomState === 'mystery-inside'
-        ? root.userData.kind === 'mystery-paper' || root.userData.kind === 'mystery-dog'
-        : root.userData.kind !== 'door'
-          && root.userData.kind !== 'mystery-window'
-          && root.userData.kind !== 'mystery-paper'
-          && root.userData.kind !== 'birdhouse'
-          && root.userData.kind !== 'bird'
-          && root.userData.kind !== 'locked-love-heart'
-          && (root.userData.kind !== 'answer-paper' || Boolean(root.userData.answer)));
+    if (roomState === 'observatory-inside') {
+      const currentFloor = observatoryFx.floorState.current;
+      const allowed = currentFloor === 'upper'
+        ? ['observatory-telescope', 'observatory-hatch', 'observatory-stairs-down']
+        : ['observatory-stairs-up', 'observatory-exit', 'laura-npc', 'observatory-poem', 'observatory-star-note', 'observatory-sol'];
+      return interactive.filter((root) => allowed.includes(root.userData.kind));
+    }
+    return interactive.filter((root) => roomState === 'mystery-inside'
+      ? root.userData.kind === 'mystery-paper' || root.userData.kind === 'mystery-dog'
+      : root.userData.kind !== 'door'
+        && root.userData.kind !== 'mystery-window'
+        && root.userData.kind !== 'mystery-paper'
+        && root.userData.kind !== 'birdhouse'
+        && root.userData.kind !== 'bird'
+        && root.userData.kind !== 'locked-love-heart'
+        && (root.userData.kind !== 'answer-paper' || Boolean(root.userData.answer)));
+  }
+
+  function openLocationMap() {
+    if (roomState !== 'outside' || transitioning || locationMapOpen) return;
+    locationMapOpen = true;
+    $('#map-overlay').hidden = false;
+    $('#map-open').setAttribute('aria-expanded', 'true');
+    $('#map-close').focus();
+  }
+
+  function closeLocationMap(restoreFocus = true) {
+    if (!locationMapOpen) return;
+    locationMapOpen = false;
+    $('#map-overlay').hidden = true;
+    $('#map-open').setAttribute('aria-expanded', 'false');
+    if (restoreFocus) $('#map-open').focus();
+  }
+
+  function visitMapLocation(location) {
+    const view = outsideMapViews[location];
+    if (!view || roomState !== 'outside' || transitioning) return;
+    closeLocationMap();
+    $('#welcome-panel').classList.toggle('is-hidden', location !== 'gingerbread');
+    beginTransition(
+      camera.position.clone(),
+      controls.target.clone(),
+      view.position.clone(),
+      view.target.clone(),
+      'outside',
+      null,
+      () => {
+        setOutsideLocation(location);
+        setOutsideCameraLimits(view.position, view.target);
+      }
+    );
   }
 
   function clearHover() {
     setHoverState(hoverRoot, false);
     hoverRoot = null;
     renderer.domElement.style.cursor = 'default';
-    exteriorParallax.set(0, 0);
   }
 
   function enterCabin() {
     if (roomState !== 'outside' || transitioning) return;
     requestLandscapeLock();
     startAudioOnce();
+    cabinReturn = { position: camera.position.clone(), target: controls.target.clone() };
     $('#leave-button').textContent = '← Sair da cabana';
     doorTargetAngle = -0.82;
     const from = camera.position.clone();
@@ -824,6 +1119,170 @@ function startExperience() {
     const to = new THREE.Vector3(2.7, 2.05, 3.15);
     const toTarget = new THREE.Vector3(2.7, 1.58, 0);
     beginTransition(from, fromTarget, to, toTarget, 'inside');
+  }
+
+  function enterObservatory() {
+    if (roomState !== 'outside' || transitioning) return;
+    requestLandscapeLock();
+    startAudioOnce();
+    observatoryFx.floorState.current = 'ground';
+    observatoryFx.groundRoom.visible = true;
+    observatoryFx.upperRoom.visible = false;
+    observatoryFx.player.position.set(0, 0, 2.25);
+    observatoryReturn = { position: camera.position.clone(), target: controls.target.clone() };
+    $('#leave-button').textContent = 'â† Sair do observatÃ³rio';
+    const center = Observatory3D.roomCenter;
+    const from = camera.position.clone();
+    const fromTarget = controls.target.clone();
+    beginTransition(from, fromTarget,
+      new THREE.Vector3(center.x, 1.62, center.z + 2.25),
+      new THREE.Vector3(center.x, 1.62, center.z),
+      'observatory-inside', [
+        new THREE.Vector3(center.x + 2.2, 4.2, center.z + 7.0),
+        new THREE.Vector3(center.x, 2.55, center.z + 3.5)
+      ]);
+  }
+  function interactObservatory() {
+    if (roomState !== 'observatory-inside' || transitioning || telescopeViewOpen) return;
+    const position = observatoryFx.player.position;
+    if (observatoryFx.floorState.current === 'ground') {
+      const stairs = observatoryFx.stairsHit.userData.target;
+      const stairsDistance = Math.hypot(position.x - stairs.x, position.z - stairs.z);
+      const doorDistance = Math.hypot(position.x, position.z - 3.55);
+      const solDistance = Math.hypot(position.x - observatoryFx.sol.position.x, position.z - observatoryFx.sol.position.z);
+      if (solDistance <= 1.6) {
+        observatoryControls.petSol();
+        return;
+      }
+      if (stairsDistance <= 1.55) changeObservatoryFloor('upper');
+      else if (doorDistance <= 1.2) leaveCabin();
+      else showToast('Clica nas escadas ou aproxima-te para subir ao segundo piso.');
+      return;
+    }
+    const telescopeTarget = observatoryFx.telescopeHit.userData.target;
+    const telescopeDistance = Math.hypot(position.x - telescopeTarget.x, position.z - telescopeTarget.z);
+    const stairs = observatoryFx.stairsDownHit.userData.target;
+    const stairsDistance = Math.hypot(position.x - stairs.x, position.z - stairs.z);
+    if (telescopeDistance <= 1.42) useObservatoryTelescope(false);
+    else if (stairsDistance <= 1.55) changeObservatoryFloor('ground');
+    else showToast('Aproxima-te do telescópio ou do acesso às escadas para descer.');
+  }
+
+  function changeObservatoryFloor(nextFloor) {
+    if (roomState !== 'observatory-inside' || transitioning || telescopeViewOpen
+      || observatoryFx.floorState.current === nextFloor) return;
+    const from = camera.position.clone();
+    const nextY = nextFloor === 'upper' ? observatoryFx.navigation.upperFloorY : 0;
+    const viewDirection = camera.getWorldDirection(new THREE.Vector3());
+    const fromTarget = from.clone().add(viewDirection);
+    const to = observatoryInside.localToWorld(new THREE.Vector3(0, nextY + 1.62, 2.25));
+    const toTarget = to.clone().add(viewDirection);
+    observatoryControls.setActive(false, true);
+    beginTransition(from, fromTarget, to, toTarget, 'observatory-floor');
+    $('#floor-transition-curtain').style.opacity = '0';
+    transitionData.nextObservatoryFloor = nextFloor;
+  }
+
+  function openObservatoryHatch() {
+    if (roomState !== 'observatory-inside' || observatoryFx.floorState.current !== 'upper'
+      || transitioning || hatchCinematic || observatoryHatchOpen) return;
+    observatoryHatchOpen = true;
+    observatoryControls.setActive(false, true);
+    $('#leave-button').hidden = true;
+    const from = camera.position.clone();
+    const fromTarget = from.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
+    const center = Observatory3D.roomCenter;
+    outside.visible = true;
+    observatoryInside.visible = false;
+    hatchCinematic = {
+      stage: 'outside', elapsed: 0, duration: 1.05,
+      from, fromTarget, returnPosition: from.clone(), returnTarget: fromTarget.clone(),
+      to: new THREE.Vector3(center.x + 11, 13.2, center.z + 13),
+      toTarget: new THREE.Vector3(center.x, 6.1, center.z)
+    };
+  }
+
+  function updateHatchCinematic(delta) {
+    const view = hatchCinematic;
+    if (!view) return;
+    view.elapsed += delta;
+    if (view.stage === 'outside') {
+      const progress = THREE.MathUtils.clamp(view.elapsed / view.duration, 0, 1);
+      const eased = progress * progress * (3 - 2 * progress);
+      camera.position.lerpVectors(view.from, view.to, eased);
+      camera.lookAt(new THREE.Vector3().lerpVectors(view.fromTarget, view.toTarget, eased));
+      if (progress >= 1) {
+        view.stage = 'opening';
+        view.elapsed = 0;
+        observatoryFx.hatch.userData.setOpen(true);
+        experience.classList.add('is-observatory-hatch-open');
+        observatoryExteriorFx.roof.setOpen(true);
+        observatoryFx.hatchAnimation.setOpen(true);
+      }
+      return;
+    }
+    if (view.stage === 'opening') {
+      if (view.elapsed < 0.6 || observatoryExteriorFx.roof.progress < 0.97 || observatoryFx.hatchAnimation.progress < 0.97) return;
+      view.stage = 'returning';
+      view.elapsed = 0;
+      view.duration = 1.05;
+      view.from = camera.position.clone();
+      view.fromTarget = view.from.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
+      view.to = view.returnPosition;
+      view.toTarget = view.returnTarget;
+      return;
+    }
+    const progress = THREE.MathUtils.clamp(view.elapsed / view.duration, 0, 1);
+    const eased = progress * progress * (3 - 2 * progress);
+    camera.position.lerpVectors(view.from, view.to, eased);
+    camera.lookAt(new THREE.Vector3().lerpVectors(view.fromTarget, view.toTarget, eased));
+    if (progress >= 1) {
+      outside.visible = false;
+      observatoryInside.visible = true;
+      camera.position.copy(view.returnPosition);
+      camera.lookAt(view.returnTarget);
+      controls.target.copy(view.returnTarget);
+      $('#leave-button').hidden = false;
+      hatchCinematic = null;
+      observatoryControls.setActive(true, true);
+    }
+  }
+
+  function useObservatoryTelescope(fromClick) {
+    if (roomState !== 'observatory-inside' || observatoryFx.floorState.current !== 'upper'
+      || transitioning || telescopeViewOpen) return;
+    if (!observatoryHatchOpen) {
+      showToast('Talvez devia abrir a escotilha primeiro...');
+      return;
+    }
+    const position = observatoryFx.player.position;
+    const target = observatoryFx.telescopeHit.userData.target;
+    const distance = Math.hypot(position.x - target.x, position.z - target.z);
+    if (distance > 1.42) {
+      if (fromClick) showToast('Aproxima-te da ocular do telescópio para observar a Lua.');
+      return;
+    }
+    telescopeViewOpen = true;
+    observatoryControls.setActive(false);
+    observatoryControls.setScopeViewActive(true);
+    telescopeView.open();
+  }
+
+  function openMoonView() {
+    if (roomState !== 'observatory-inside' || observatoryFx.floorState.current !== 'upper'
+      || transitioning || telescopeViewOpen) return;
+    if (!observatoryHatchOpen) {
+      showToast('Talvez devia abrir a escotilha primeiro...');
+      return;
+    }
+    telescopeViewOpen = true;
+    observatoryControls.setActive(false);
+    observatoryControls.setScopeViewActive(true);
+    telescopeView.open();
+  }
+  function closeTelescopeView() {
+    if (!telescopeViewOpen) return;
+    telescopeView.close();
   }
 
   function enterBirdhouse() {
@@ -947,21 +1406,23 @@ function startExperience() {
   }
 
   function leaveCabin() {
-    if ((roomState !== 'inside' && roomState !== 'mystery-inside' && roomState !== 'birdhouse-inside') || transitioning || letterSequence || mysteryLetterOpen) return;
+    if ((roomState !== 'inside' && roomState !== 'mystery-inside' && roomState !== 'birdhouse-inside' && roomState !== 'observatory-inside') || transitioning || letterSequence || mysteryLetterOpen || telescopeViewOpen) return;
     const from = camera.position.clone();
     const fromTarget = controls.target.clone();
     const fromBirdhouse = roomState === 'birdhouse-inside';
-    const savedReturn = roomState === 'mystery-inside' ? mysteryReturn : fromBirdhouse ? birdhouseReturn : null;
-    const to = savedReturn ? savedReturn.position.clone() : new THREE.Vector3(12.7, 7.6, 15.5);
-    const toTarget = savedReturn ? savedReturn.target.clone() : new THREE.Vector3(2.7, 2.8, 0);
+    const fromObservatory = roomState === 'observatory-inside';
+    const savedReturn = roomState === 'inside' ? cabinReturn : roomState === 'mystery-inside' ? mysteryReturn : fromBirdhouse ? birdhouseReturn : fromObservatory ? observatoryReturn : null;
+    const to = savedReturn ? savedReturn.position.clone() : new THREE.Vector3(18.8, 9.0, 20.5);
+    const toTarget = savedReturn ? savedReturn.target.clone() : new THREE.Vector3(5.5, 4.2, 0.5);
     const route = fromBirdhouse ? [
       new THREE.Vector3(7.58, 2.55, 2.45),
       new THREE.Vector3(9.9, 3.4, 7.8)
     ] : null;
+    observatoryControls.setActive(false);
     beginTransition(from, fromTarget, to, toTarget, 'outside', route);
   }
 
-  function beginTransition(from, fromTarget, to, toTarget, destination, route = null) {
+  function beginTransition(from, fromTarget, to, toTarget, destination, route = null, onSwap = null) {
     transitioning = true;
     controls.enabled = false;
     transitionData = {
@@ -972,9 +1433,10 @@ function startExperience() {
       to,
       toTarget,
       fromFov: camera.fov,
-      toFov: destination === 'outside' ? controls.baseFov : destination === 'birdhouse-inside' ? 64 : camera.fov,
+      toFov: destination === 'outside' ? controls.baseFov : destination === 'birdhouse-inside' ? 64 : destination === 'observatory-inside' ? 50 : camera.fov,
       destination,
       route,
+      onSwap,
       swapped: false
     };
   }
@@ -984,6 +1446,8 @@ function startExperience() {
     const data = transitionData;
     const progress = THREE.MathUtils.clamp((now - data.start) / data.duration, 0, 1);
     const eased = progress * progress * (3 - 2 * progress);
+    const floorTransition = data.destination === 'observatory-floor';
+    if (floorTransition) $('#floor-transition-curtain').style.opacity = String(Math.sin(Math.PI * progress));
     if (data.route) {
       const [controlOne, controlTwo] = data.route;
       const inverse = 1 - eased;
@@ -1003,9 +1467,9 @@ function startExperience() {
     const target = new THREE.Vector3().lerpVectors(data.fromTarget, data.toTarget, eased);
     camera.lookAt(target);
     controls.target.copy(target);
-    const swapAt = data.destination === 'birdhouse-inside' ? 0.94 : 0.48;
+    const swapAt = floorTransition ? 0.5 : data.destination === 'birdhouse-inside' || data.destination === 'observatory-inside' ? 0.94 : 0.48;
     if (!data.swapped && progress >= swapAt) {
-      const goingInside = data.destination === 'inside' || data.destination === 'mystery-inside' || data.destination === 'birdhouse-inside';
+      const goingInside = data.destination === 'inside' || data.destination === 'mystery-inside' || data.destination === 'birdhouse-inside' || data.destination === 'observatory-inside' || floorTransition;
       controls.outsideLookOnly = !goingInside;
       controls.deltaTheta = 0;
       controls.deltaPhi = 0;
@@ -1014,16 +1478,27 @@ function startExperience() {
       inside.visible = data.destination === 'inside';
       mysteryInside.visible = data.destination === 'mystery-inside';
       nestInside.visible = data.destination === 'birdhouse-inside';
-      roomState = data.destination;
+      observatoryInside.visible = data.destination === 'observatory-inside' || floorTransition;
+      if (floorTransition) {
+        const nextFloor = data.nextObservatoryFloor;
+        const floorY = nextFloor === 'upper' ? observatoryFx.navigation.upperFloorY : 0;
+        observatoryFx.floorState.current = nextFloor;
+        observatoryFx.groundRoom.visible = nextFloor === 'ground';
+        observatoryFx.upperRoom.visible = nextFloor === 'upper';
+        observatoryFx.player.position.set(0, floorY, 2.25);
+      }
+      roomState = floorTransition ? 'observatory-inside' : data.destination;
+      observatoryControls.setActive(false);
       data.swapped = true;
       experience.classList.toggle('is-inside', goingInside);
-      $('#welcome-panel').classList.toggle('is-hidden', goingInside);
+      $('#welcome-panel').classList.toggle('is-hidden', goingInside || (data.destination === 'outside' && activeOutsideLocation !== 'gingerbread'));
       $('#leave-button').hidden = !goingInside;
-      $('#leave-button').textContent = data.destination === 'birdhouse-inside' ? '← Voltar ao exterior' : '← Sair da cabana';
+      $('#leave-button').textContent = data.destination === 'birdhouse-inside' ? '← Voltar ao exterior' : data.destination === 'observatory-inside' || floorTransition ? '← Sair do observatório' : '← Sair da cabana';
       $('#interior-hint').classList.toggle('is-visible', goingInside);
-      $('#interior-hint').lastChild.textContent = data.destination === 'birdhouse-inside' ? ' Frodo está à tua espera' : ' Arrasta para olhar à volta';
+      $('#interior-hint').lastChild.textContent = data.destination === 'birdhouse-inside' ? ' Frodo está à tua espera' : data.destination === 'observatory-inside' || floorTransition ? ' Arrasta para olhar · WASD mover · Shift para agachar · controlos táteis · clica nas escadas para mudar de piso' : ' Arrasta para olhar à volta';
       updateChimneyState();
       syncFireplaceSound();
+      data.onSwap?.();
     }
     if (progress === 1) {
       transitionData = null;
@@ -1032,6 +1507,7 @@ function startExperience() {
       inside.visible = roomState === 'inside';
       mysteryInside.visible = roomState === 'mystery-inside';
       nestInside.visible = roomState === 'birdhouse-inside';
+      observatoryInside.visible = roomState === 'observatory-inside';
       controls.outsideLookOnly = roomState === 'outside';
       controls.enabled = roomState === 'outside' || roomState === 'inside' || roomState === 'mystery-inside' || roomState === 'birdhouse-inside';
       controls.thetaMin = roomState === 'birdhouse-inside' ? Math.PI / 2 - 0.53 : null;
@@ -1051,7 +1527,10 @@ function startExperience() {
       controls.target.copy(data.toTarget);
       if (controls.enabled) controls.update();
       else camera.lookAt(controls.target);
+      observatoryControls.setActive(roomState === 'observatory-inside', floorTransition);
+      if (floorTransition) $('#floor-transition-curtain').style.opacity = '0';
       if (roomState === 'outside') doorTargetAngle = -0.35;
+      if (roomState === 'outside') observatoryReturn = null;
       clearHover();
     }
   }
@@ -1062,11 +1541,7 @@ function startExperience() {
     const elapsed = clock.elapsedTime;
     if (transitionData) advanceTransition(performance.now());
     if (letterSequence) advanceMysteryLetter(performance.now());
-    if (!transitioning && controls.enabled) {
-      if (roomState === 'outside') {
-        controls.target.x = THREE.MathUtils.damp(controls.target.x, 2.7 + exteriorParallax.x * 0.18, 3.2, delta);
-        controls.target.y = THREE.MathUtils.damp(controls.target.y, 2.8 + exteriorParallax.y * 0.12, 3.2, delta);
-      }
+    if (!transitioning && !hatchCinematic && controls.enabled) {
       controls.update();
     }
     doorAngle = THREE.MathUtils.damp(doorAngle, doorTargetAngle, 2.5, delta);
@@ -1097,6 +1572,15 @@ function startExperience() {
     indoorFx.update(elapsed, roomState === 'inside');
     mysteryFx.update(elapsed, roomState === 'mystery-inside', delta);
       birdhouseFx.update(elapsed, delta, roomState === 'birdhouse-inside', camera);
+    observatoryControls.update(delta);
+    observatoryFx.starNote.userData.updateProximity(
+      observatoryFx.player.position,
+      delta,
+      roomState === 'observatory-inside' && observatoryFx.floorState.current === 'ground'
+    );
+    observatoryExteriorFx.roof.update(delta);
+    observatoryFx.hatchAnimation.update(delta);
+    updateHatchCinematic(delta);
     renderer.render(scene, camera);
   }
 
@@ -1377,6 +1861,34 @@ function startExperience() {
     openModal();
   }
 
+  function showObservatoryPoem() {
+    const poem = [
+      'Troquei o breu do abismo pelo prisma da tua m\u00e3o,',
+      'num assalto clandestino, sem pedido de perd\u00e3o:',
+      'a Lua \u00e9 s\u00f3 o pretexto, o fulgor \u00e9 a raz\u00e3o,',
+      'para iluminar a nossa constela\u00e7\u00e3o.',
+      'Escalo o c\u00e9u escuro como quem sobe um telhado,',
+      'tiro um astro de cada canto, deixo o espa\u00e7o apagado,',
+      'mesmo sabendo, vendo o que tenho ao meu lado,',
+      'que j\u00e1 segurei o universo todo num s\u00f3 abra\u00e7o apertado.'
+    ].join('\n');
+    $('#gift-modal').classList.remove('is-gift-opening');
+    $('#modal-copy').innerHTML = `
+      <p class="modal-eyebrow">uma nota encontrada no observat\u00f3rio</p>
+      <h2 id="modal-title">A nossa constela\u00e7\u00e3o</h2>
+      <p class="modal-message observatory-poem-text">${escapeHtml(poem).replace(/\n/g, '<br>')}</p>`;
+    openModal();
+  }
+
+  function showLauraStarNote() {
+    $('#gift-modal').classList.remove('is-gift-opening');
+    $('#modal-copy').innerHTML = `
+      <p class="modal-eyebrow">uma dedicat\u00f3ria na estrela</p>
+      <h2 id="modal-title">Uma mensagem para ti</h2>
+      <p class="modal-message">-Tu \u00e9s a minha luz<br>Para: Minha Estrela</p>`;
+    openModal();
+  }
+
   function showLoveMessage() {
     $('#gift-modal').classList.remove('is-gift-opening');
     const message = 'Eu amo-te muito, e nós passaremos por todos os problemas, juntos, como um casal e lutaremos eternamente pelo nosso futuro.';
@@ -1481,7 +1993,7 @@ function startExperience() {
 
 }
 
-function buildOutside(group, interactive = []) {
+function buildOutside(group, interactive = [], grandmaGarageCenter = new THREE.Vector3(31, 0, 5)) {
   const snowMaterial = new THREE.PointsMaterial({ color: '#edf6ff', size: 0.075, transparent: true, opacity: 0.92, depthWrite: false });
   const snowGeometry = new THREE.BufferGeometry();
   const count = window.innerWidth < 700 ? 450 : 850;
@@ -1511,19 +2023,20 @@ function buildOutside(group, interactive = []) {
   starsGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
   group.add(new THREE.Points(starsGeometry, new THREE.PointsMaterial({ color: '#fff3d4', size: 0.11, transparent: true, opacity: 0.85 })));
 
+  const observatoryCenter = window.Observatory3D.roomCenter;
   for (let i = 0; i < 19; i++) {
     const angle = (i / 19) * Math.PI * 2;
     const radius = randomBetween(12, 24);
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius - 4;
-    if (Math.abs(x) < 5.2 && z > -5 && z < 7) continue;
+    if ((Math.abs(x) < 5.2 && z > -5 && z < 7)
+      || Math.hypot(x - observatoryCenter.x, z - observatoryCenter.z) < 6.4) continue;
     buildPine(group, x, 0, z, randomBetween(0.85, 1.45), '#335348');
   }
 
-  buildFarCabin(group, [-13, 0, -7], 0.72, interactive);
-  buildFarCabin(group, [14, 0, -4], 0.9);
+  buildFarCabin(group, [9, 0, -16], 0.9);
   buildFarCabin(group, [-18, 0, 4], 0.62);
-  const villageFx = buildVillageCabins(group);
+  const villageFx = buildVillageCabins(group, observatoryCenter, grandmaGarageCenter);
 
   return { points: snow, speeds, villageFx };
 }
@@ -1953,6 +2466,121 @@ function buildCabinExterior(group, interactive) {
   return doorPivot;
 }
 
+function buildGrandmaGarage(group) {
+  const concrete = material('#a8aaa4', { roughness: 1 });
+  const concreteEdge = material('#858984', { roughness: 1 });
+  const plaster = material('#e5dfc9', { roughness: 0.96 });
+  const brick = material('#b84d35', { roughness: 0.95 });
+  const brickShadow = material('#8c382b', { roughness: 1 });
+  const greenMetal = material('#345c4b', { metalness: 0.28, roughness: 0.72 });
+  const greenWire = material('#62806b', { metalness: 0.14, roughness: 0.84 });
+  const roof = material('#777c79', { metalness: 0.16, roughness: 0.84 });
+  const roofRidge = material('#979b96', { metalness: 0.2, roughness: 0.8 });
+  const darkBay = material('#292e2a', { roughness: 0.98 });
+
+  // Pavimento exterior e passeio em frente ao portao.
+  addMesh(group, new THREE.BoxGeometry(20, 0.18, 19), concrete, [0, -0.08, 1.6]);
+  addMesh(group, new THREE.BoxGeometry(17.6, 0.05, 3.8), concreteEdge, [0, 0.035, 7.15]);
+  const pavingLine = material('#939791', { roughness: 1 });
+  for (let x = -9; x <= 9; x += 1.5) {
+    addMesh(group, new THREE.BoxGeometry(0.025, 0.012, 18), pavingLine, [x, 0.016, 1.5]);
+  }
+  for (let z = -7; z <= 10; z += 1.5) {
+    addMesh(group, new THREE.BoxGeometry(19, 0.012, 0.025), pavingLine, [0, 0.016, z]);
+  }
+
+  // Fachada exterior simples sob a cobertura, sem objetos no interior.
+  addMesh(group, new THREE.BoxGeometry(15.2, 3.65, 0.28), plaster, [0, 2.15, -3.65]);
+  for (const x of [-4.95, 0, 4.95]) {
+    addMesh(group, new THREE.BoxGeometry(4.45, 2.75, 0.12), darkBay, [x, 1.9, -3.46]);
+    for (let slat = 0; slat < 9; slat++) {
+      addMesh(group, new THREE.BoxGeometry(4.3, 0.025, 0.025), greenMetal, [x, 0.72 + slat * 0.285, -3.38]);
+    }
+  }
+
+  // Telhado de uma agua com chapas onduladas cinzentas.
+  const roofCenterY = 5.42;
+  const roofCenterZ = -0.2;
+  const roofPitch = 0.09;
+  const roofDeck = addMesh(group, new THREE.BoxGeometry(15.8, 0.16, 8.7), roof, [0, roofCenterY, roofCenterZ], [roofPitch, 0, 0]);
+  roofDeck.castShadow = true;
+  for (let z = -4.35; z <= 4.15; z += 0.34) {
+    const y = roofCenterY - (z - roofCenterZ) * Math.sin(roofPitch) + 0.09;
+    const ridge = addMesh(group, new THREE.BoxGeometry(15.7, 0.045, 0.085), roofRidge, [0, y, z], [roofPitch, 0, 0]);
+    ridge.castShadow = true;
+  }
+
+  // Pilares e travessas da estrutura verde.
+  const eaveFrontZ = 3.95;
+  for (const x of [-7.55, -5.05, -2.55, 0, 2.55, 5.05, 7.55]) {
+    addMesh(group, new THREE.BoxGeometry(0.13, 5.0, 0.13), greenMetal, [x, 2.58, eaveFrontZ]);
+    addMesh(group, new THREE.BoxGeometry(0.13, 5.7, 0.13), greenMetal, [x, 2.9, -3.3]);
+  }
+  addMesh(group, new THREE.BoxGeometry(15.5, 0.14, 0.16), greenMetal, [0, 4.88, eaveFrontZ]);
+  addMesh(group, new THREE.BoxGeometry(15.5, 0.14, 0.16), greenMetal, [0, 5.62, -3.3]);
+
+  // Muretas de entrada com tijolo vermelho, reboco claro e capeamento terracota.
+  for (const side of [-1, 1]) {
+    const x = side * 8.2;
+    addMesh(group, new THREE.BoxGeometry(2.15, 0.76, 0.48), brick, [x, 0.4, 4.62]);
+    addMesh(group, new THREE.BoxGeometry(2.15, 1.12, 0.48), plaster, [x, 1.34, 4.62]);
+    addMesh(group, new THREE.BoxGeometry(2.35, 0.16, 0.58), brick, [x, 1.98, 4.62]);
+    for (let course = 0; course < 2; course++) {
+      addMesh(group, new THREE.BoxGeometry(2.08, 0.025, 0.5), brickShadow, [x, 0.2 + course * 0.42, 4.62]);
+    }
+    addMesh(group, new THREE.BoxGeometry(0.44, 1.86, 2.55), plaster, [side * 9.18, 0.95, 2.85]);
+    addMesh(group, new THREE.BoxGeometry(0.47, 0.72, 2.58), brick, [side * 9.18, 0.4, 2.85]);
+    addMesh(group, new THREE.BoxGeometry(0.5, 0.14, 2.62), brick, [side * 9.18, 1.91, 2.85]);
+  }
+
+  // Portao de duas folhas com rede metalica verde, fechado como na fotografia.
+  const gateWidth = 14.25;
+  const gateBottom = 0.34;
+  const gateTop = 2.84;
+  const gateHeight = gateTop - gateBottom;
+  const gateZ = 4.2;
+  const wireCanvas = document.createElement('canvas');
+  wireCanvas.width = 1200;
+  wireCanvas.height = 210;
+  const wireContext = wireCanvas.getContext('2d');
+  wireContext.strokeStyle = 'rgba(72, 103, 78, .82)';
+  wireContext.lineWidth = 2.2;
+  for (let offset = -wireCanvas.height; offset < wireCanvas.width + wireCanvas.height; offset += 31) {
+    wireContext.beginPath(); wireContext.moveTo(offset, 0); wireContext.lineTo(offset + wireCanvas.height, wireCanvas.height); wireContext.stroke();
+    wireContext.beginPath(); wireContext.moveTo(offset, wireCanvas.height); wireContext.lineTo(offset + wireCanvas.height, 0); wireContext.stroke();
+  }
+  const wireTexture = new THREE.CanvasTexture(wireCanvas);
+  wireTexture.colorSpace = THREE.SRGBColorSpace;
+  const wireMesh = new THREE.Mesh(new THREE.PlaneGeometry(gateWidth, gateHeight), new THREE.MeshBasicMaterial({
+    map: wireTexture, transparent: true, side: THREE.DoubleSide, depthWrite: false
+  }));
+  wireMesh.position.set(0, gateBottom + gateHeight / 2, gateZ);
+  group.add(wireMesh);
+
+  const gateFrame = (x, width) => {
+    addMesh(group, new THREE.BoxGeometry(width, 0.105, 0.12), greenMetal, [x, gateBottom, gateZ + 0.08]);
+    addMesh(group, new THREE.BoxGeometry(width, 0.105, 0.12), greenMetal, [x, gateTop, gateZ + 0.08]);
+    addMesh(group, new THREE.BoxGeometry(0.11, gateHeight, 0.12), greenMetal, [x - width / 2, (gateBottom + gateTop) / 2, gateZ + 0.08]);
+    addMesh(group, new THREE.BoxGeometry(0.11, gateHeight, 0.12), greenMetal, [x + width / 2, (gateBottom + gateTop) / 2, gateZ + 0.08]);
+    addMesh(group, new THREE.BoxGeometry(0.055, gateHeight, 0.11), greenWire, [x, (gateBottom + gateTop) / 2, gateZ + 0.1]);
+  };
+  gateFrame(-gateWidth / 4, gateWidth / 2);
+  gateFrame(gateWidth / 4, gateWidth / 2);
+  for (const x of [-7.25, 0, 7.25]) {
+    addMesh(group, new THREE.BoxGeometry(0.15, 2.85, 0.18), greenMetal, [x, 1.68, gateZ + 0.12]);
+  }
+  addMesh(group, new THREE.BoxGeometry(0.055, 0.46, 0.07), roofRidge, [-0.12, 1.58, gateZ + 0.18]);
+  addMesh(group, new THREE.BoxGeometry(0.055, 0.46, 0.07), roofRidge, [0.12, 1.58, gateZ + 0.18]);
+
+  // Copas de arvores ao fundo, do lado de fora da cobertura.
+  const foliage = [material('#617b4e', { roughness: 1 }), material('#78915a', { roughness: 1 }), material('#486c49', { roughness: 1 })];
+  for (const [x, y, z, sx, sy, sz, shade] of [
+    [-8.1, 6.15, -4.6, 2.4, 1.4, 1.1, 0], [-5.8, 6.65, -5.2, 2.6, 1.8, 1.2, 1],
+    [6.4, 6.5, -5.1, 2.8, 1.6, 1.35, 2], [8.8, 5.95, -4.5, 2.1, 1.25, 1.0, 1]
+  ]) {
+    addMesh(group, new THREE.SphereGeometry(1, 16, 12), foliage[shade], [x, y, z], [0, 0, 0], [sx, sy, sz]);
+  }
+}
 function buildFarCabin(group, position, scale, interactive = null) {
   const cabin = new THREE.Group();
   cabin.position.set(...position);
@@ -2007,7 +2635,27 @@ function buildFarCabin(group, position, scale, interactive = null) {
   return cabin;
 }
 
-function buildVillageCabins(group) {
+function buildVillageCabins(group, observatoryCenter, grandmaGarageCenter) {
+  const approachStart = { x: observatoryCenter.x - 5.8, z: observatoryCenter.z + 11.5 };
+  const approachEnd = { x: observatoryCenter.x, z: observatoryCenter.z + 4.9 };
+  const approachX = approachEnd.x - approachStart.x;
+  const approachZ = approachEnd.z - approachStart.z;
+  const approachLengthSq = approachX * approachX + approachZ * approachZ;
+  const blocksObservatoryApproach = (x, z, scale = 1) => {
+    const along = THREE.MathUtils.clamp(
+      ((x - approachStart.x) * approachX + (z - approachStart.z) * approachZ) / approachLengthSq,
+      0,
+      1
+    );
+    const pathX = approachStart.x + approachX * along;
+    const pathZ = approachStart.z + approachZ * along;
+    return Math.hypot(x - pathX, z - pathZ) < 3.4 + scale * 0.65
+      || Math.hypot(x - observatoryCenter.x, z - observatoryCenter.z) < 8.5 + scale * 0.4;
+  };
+  const garageRoofCenterZ = grandmaGarageCenter.z - 0.2;
+  const blocksGrandmaGarageRoof = (x, z, scale = 1) =>
+    Math.abs(x - grandmaGarageCenter.x) < 7.9 + scale * 2.5 + 0.6
+      && Math.abs(z - garageRoofCenterZ) < 4.35 + scale * 2.5 + 0.6;
   const homes = [
     [-25, -13, 0.62, '#5d4b44', '#39434b'], [-7, -21, 0.7, '#655249', '#42434a'],
     [6, -25, 0.56, '#5b4842', '#343e48'], [24, -16, 0.72, '#5d4a45', '#3b454d'],
@@ -2023,6 +2671,7 @@ function buildVillageCabins(group) {
 
   for (let homeIndex = 0; homeIndex < homes.length; homeIndex++) {
     const [x, z, scale, wallColor, roofColor] = homes[homeIndex];
+    if (blocksObservatoryApproach(x, z, scale) || blocksGrandmaGarageRoof(x, z, scale)) continue;
     const home = new THREE.Group();
     home.position.set(x, 0, z);
     home.scale.setScalar(scale);
@@ -2065,6 +2714,10 @@ function buildVillageCabins(group) {
       if (distantHomes.some((home) => Math.hypot(home.x - x, home.z - z) < 7)) continue;
       distantHomes.push({ x, z, scale: 0.62 + (row % 4) * 0.055, rotation: side * 0.12 });
     }
+  }
+  for (let i = distantHomes.length - 1; i >= 0; i--) {
+    const home = distantHomes[i];
+    if (blocksObservatoryApproach(home.x, home.z, home.scale) || blocksGrandmaGarageRoof(home.x, home.z, home.scale)) distantHomes.splice(i, 1);
   }
 
   const count = distantHomes.length;
@@ -4296,4 +4949,4 @@ function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, (character) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[character]);
-}
+} 

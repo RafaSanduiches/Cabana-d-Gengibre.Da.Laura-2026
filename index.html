@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#101a27" />
     <meta name="description" content="Um calendário do Advento em 3D, guardado numa cabana de inverno." />
     <title>Dezembro, para ti</title>
-    <link rel="stylesheet" href="./style.css?v=gemini-sparkle-removed-20261209" />
+    <link rel="stylesheet" href="./style.css?v=garage-reference-constellation-image-20261211" />
   </head>
   <body>
     <main class="experience" id="experience">
@@ -23,8 +23,71 @@
           </svg>
           <span>dezembro, para ti</span>
         </a>
-        <div class="day-status" id="day-status">A preparar dezembro</div>
+        <div class="topbar-actions">
+          <button class="map-open-button" id="map-open" type="button" aria-haspopup="dialog" aria-controls="map-overlay" aria-expanded="false">
+            <kbd>M</kbd><span>Mapa</span>
+          </button>
+          <div class="day-status" id="day-status">A preparar dezembro</div>
+        </div>
       </header>
+
+      <section class="map-overlay" id="map-overlay" role="dialog" aria-modal="true" aria-labelledby="map-title" hidden>
+        <div class="map-panel">
+          <div class="map-heading">
+            <div>
+              <p class="map-eyebrow">A aldeia coberta de neve</p>
+              <h2 id="map-title">Escolhe para onde ir</h2>
+              <p>O mapa leva-te até à entrada de cada lugar.</p>
+            </div>
+            <button class="map-close-button" id="map-close" type="button" aria-label="Fechar mapa">&#215;</button>
+          </div>
+          <div class="map-board" aria-label="Mapa da aldeia com quatro lugares">
+            <svg class="map-trails" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true">
+              <path class="map-trail-shadow" d="M225 390 C330 362 350 220 315 145" />
+              <path class="map-trail" d="M225 390 C330 362 350 220 315 145" />
+              <path class="map-trail-shadow" d="M225 390 C400 495 645 430 755 205" />
+              <path class="map-trail" d="M225 390 C400 495 645 430 755 205" />
+              <path class="map-trail-shadow" d="M755 205 C830 270 820 360 755 418" />
+              <path class="map-trail" d="M755 205 C830 270 820 360 755 418" />
+              <path class="map-contour" d="M35 105 C170 25 245 75 372 38 S620 42 710 70 S900 28 976 102" />
+              <path class="map-contour" d="M15 484 C150 420 252 472 373 438 S632 449 738 489 S912 436 1000 463" />
+              <g class="map-pines">
+                <path d="M500 110 l-20 35 h40z m0 16 l-25 43 h50z m0 19 l-29 48 h58z m-3 48 h6 v20 h-6z" />
+                <path d="M862 318 l-16 29 h32z m0 13 l-20 34 h40z m0 17 l-24 40 h48z m-3 40 h6 v17 h-6z" />
+                <path d="M114 245 l-16 29 h32z m0 13 l-20 34 h40z m0 17 l-24 40 h48z m-3 40 h6 v17 h-6z" />
+              </g>
+            </svg>
+
+            <button class="map-stop map-stop-gingerbread" type="button" data-map-location="gingerbread" aria-label="Ir até à entrada da casa de gengibre">
+              <span class="map-stop-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48"><path d="M5 22 24 7l19 15v20H5z"/><path d="M3 22 24 5l21 17M18 42V28h12v14M11 26h5v6h-5zM33 26h5v6h-5z"/><path d="M21 21c-3-4-7 0 0 5 7-5 3-9 0-5z"/></svg>
+              </span>
+              <strong>Casa de gengibre</strong><small>Ir para a entrada</small>
+            </button>
+
+            <button class="map-stop map-stop-abandoned" type="button" data-map-location="abandoned" aria-label="Ir até à casa abandonada">
+              <span class="map-stop-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48"><path d="m4 22 18-15 21 14-4 5-17-12L7 27z"/><path d="M9 24v18h31V23M20 42V29h9v13M13 29h5v6h-5zM32 29h5v6h-5z"/><path d="m24 14-3 8 5 3-4 8"/></svg>
+              </span>
+              <strong>Casa abandonada</strong><small>Ir para a entrada</small>
+            </button>
+
+            <button class="map-stop map-stop-observatory" type="button" data-map-location="observatory" aria-label="Ir até à entrada do observatório">
+              <span class="map-stop-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48"><path d="M8 24a16 16 0 0 1 32 0M6 24h36M11 25v17h26V25M16 30h5v7h-5zM28 30h5v7h-5z"/><path d="M15 19h18M18 14h12M21 9h6M20 42V33h8v9"/></svg>
+              </span>
+              <strong>Observatório</strong><small>Ir para a entrada</small>
+            </button>
+            <button class="map-stop map-stop-grandma-garage" type="button" data-map-location="grandma-garage" aria-label="Ir até à Garagem da Vovó">
+              <span class="map-stop-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48"><path d="M5 21 24 7l19 14v21H5z"/><path d="M12 25h24v17H12zM17 29h14M17 34h14M17 39h14"/><path d="m18 24 2-6h9l3 6M16 24h18M18 42v-4h12v4"/></svg>
+              </span>
+              <strong>Garagem da Vovó</strong><small>Ir para a garagem</small>
+            </button>
+            <span class="map-caption">Trilhos de neve · escolhe um ícone</span>
+          </div>
+        </div>
+      </section>
 
       <section class="welcome-panel" id="welcome-panel" aria-labelledby="welcome-title">
         <p class="eyebrow"><span class="eyebrow-line"></span> um lugar só nosso</p>
@@ -35,6 +98,7 @@
         </button>
         <div class="welcome-note">A porta está aberta para ti</div>
         <div class="birdhouse-note">Descobre a casinha de inverno junto &#224; parede direita.</div>
+        <div class="observatory-note">Encontra a casa abandonada e o observat&#243;rio no mapa.</div>
       </section>
 
       <div class="interior-hint" id="interior-hint" aria-live="polite">
@@ -43,6 +107,49 @@
       <button class="leave-button" id="leave-button" type="button" hidden>
         <span aria-hidden="true">←</span> Sair da cabana
       </button>
+
+      <div class="observatory-controls" id="observatory-controls" aria-label="Controlos do observat&#243;rio">
+        <div class="virtual-joystick" id="observatory-joystick" role="application" aria-label="Joystick virtual para se mover pela sala">
+          <span class="joystick-knob" id="observatory-joystick-knob" aria-hidden="true"></span>
+        </div>
+        <div class="movement-pad" role="group" aria-label="Setas para se mover pela sala">
+          <button type="button" data-move-direction="forward" aria-label="Andar para a frente">&#8593;</button>
+          <button type="button" data-move-direction="left" aria-label="Andar para a esquerda">&#8592;</button>
+          <button type="button" data-move-direction="right" aria-label="Andar para a direita">&#8594;</button>
+          <button type="button" data-move-direction="backward" aria-label="Andar para tr&#225;s">&#8595;</button>
+        </div>
+        <button class="observatory-crouch" id="observatory-crouch" type="button" aria-label="Agachar" aria-pressed="false">Agachar</button>
+        <div class="character-dialogue" id="character-dialogue" role="status" aria-live="polite" hidden></div>
+        <div class="moon-launcher">
+          <button class="moon-target" id="telescope-moon" type="button" aria-label="Apontar o telesc&#243;pio para a Lua">
+            <span class="moon-target-disc" aria-hidden="true">&#9790;</span>
+            <span class="moon-target-arrow" aria-hidden="true">&#8593;</span>
+            <strong>LUA</strong>
+          </button>
+        </div>
+        <button class="observatory-action" id="observatory-action" type="button" disabled>Aproxima-te para interagir</button>
+      </div>
+
+      <div class="floor-transition-curtain" id="floor-transition-curtain" aria-hidden="true"></div>
+
+      <section class="telescope-view" id="telescope-view" aria-label="Vista pelo telesc&#243;pio" aria-modal="true" role="dialog" hidden>
+        <div class="scope-lens">
+          <div class="scope-celestial-plane">
+            <div class="scope-stars" aria-hidden="true"></div>
+            <img class="scope-constellation" src="./assets/constellation-couple.webp?v=source-image" alt="" aria-hidden="true" draggable="false" />
+            <div class="moon-halo" aria-hidden="true"><div class="moon-disc" id="moon-disc"></div></div>
+          </div>
+          <div class="scope-reticle" aria-hidden="true"><span></span><i></i></div>
+          <div class="scope-steering" role="group" aria-label="Ajustar a vista do telesc&#243;pio">
+            <button type="button" data-scope-direction="up" aria-label="Inclinar telesc&#243;pio para cima" title="Inclinar para cima">&#8593;</button>
+            <button type="button" data-scope-direction="left" aria-label="Rodar telesc&#243;pio para a esquerda" title="Rodar para a esquerda">&#8592;</button>
+            <button type="button" data-scope-direction="right" aria-label="Rodar telesc&#243;pio para a direita" title="Rodar para a direita">&#8594;</button>
+            <button type="button" data-scope-direction="down" aria-label="Inclinar telesc&#243;pio para baixo" title="Inclinar para baixo">&#8595;</button>
+          </div>
+        </div>
+        <div class="scope-caption"><span>OBSERVAT&#211;RIO &#183; LUA</span><strong>Uma noite s&#243; nossa</strong></div>
+        <button class="scope-close" id="telescope-close" type="button">Voltar <kbd>ESC</kbd></button>
+      </section>
 
       <div class="zoom-controls" role="group" aria-label="Controlos de zoom">
         <button class="zoom-button" id="zoom-out" type="button" aria-label="Diminuir zoom" title="Diminuir zoom"><span aria-hidden="true">&#8722;</span></button>
@@ -54,15 +161,18 @@
           <svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.6a.8.8 0 0 1 1.2-.7l8.1 5.1a1.2 1.2 0 0 1 0 2l-8.1 5.1a.8.8 0 0 1-1.2-.7z" /></svg>
           <svg class="pause-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 4.7c0-.5.4-.9.9-.9h1.8c.5 0 .9.4.9.9v10.6c0 .5-.4.9-.9.9H6.4a.9.9 0 0 1-.9-.9zm6.2 0c0-.5.4-.9.9-.9h1.8c.5 0 .9.4.9.9v10.6c0 .5-.4.9-.9.9h-1.8a.9.9 0 0 1-.9-.9z" /></svg>
         </button>
+        <button class="music-next-button" id="music-next" type="button" aria-label="Mudar música" title="Mudar música">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5v11l7-5.5zM11 4.5v11l7-5.5zM18 4.5v11" /></svg>
+        </button>
         <div class="track-info">
-          <span class="track-label">aqui toca o nosso som...</span>
+          <span class="track-label" id="track-label">aqui toca o nosso som...</span>
           <span class="track-state" id="track-state">carrega para ouvir</span>
         </div>
         <label class="volume-control" for="music-volume" aria-label="Volume da música">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8v4h3l4 3V5L6 8H3zm9.2-.8a4 4 0 0 1 0 5.6m2-7.6a7 7 0 0 1 0 9.6" /></svg>
           <input id="music-volume" type="range" min="0" max="1" value="0.34" step="0.01" />
         </label>
-        <audio id="music" src="./assets/audio/nosso-som.mp3" preload="metadata" loop></audio>
+        <audio id="music" src="./assets/audio/nosso-som.mp3" preload="metadata"></audio>
       </aside>
 
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -87,6 +197,9 @@
     <script src="./data/calendario.js?v=day25-mystery-20261207"></script>
     <script src="./data/fotos-inline.js"></script>
     <script src="./data/shared-config.js"></script>
-    <script src="./script.js?v=secondary-cabin-zoom-20261209"></script>
+    <script src="./observatory.js?v=laura-full-curls-restored-20261211-r2"></script>
+    <script src="./observatory-controls.js?v=left-up-scope-sequence-20261211-r2"></script>
+    <script src="./observatory-view.js?v=full-constellation-pan-20261211"></script>
+    <script src="./script.js?v=garage-roof-house-exclusion-20261211"></script>
   </body>
 </html>
