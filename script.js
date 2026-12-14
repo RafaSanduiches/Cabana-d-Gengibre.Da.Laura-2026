@@ -299,13 +299,24 @@ if (THREE) {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     startExperience();
   } catch (error) {
-    $('#webgl-message').hidden = false;
     console.error('A aplicação não conseguiu iniciar a cena 3D.', error);
     startFallbackExperience();
+    showStartupFailure(error, Boolean(renderer));
   }
 } else {
   console.warn('Three.js não carregou. A abrir o modo de compatibilidade da cabana.');
   startFallbackExperience();
+  showStartupFailure(new Error('A biblioteca Three.js não foi carregada.'), false);
+}
+
+function showStartupFailure(error, rendererCreated) {
+  const message = $('#webgl-message');
+  if (!message) return;
+  const heading = message.querySelector('p');
+  const detail = message.querySelector('span');
+  if (heading) heading.textContent = rendererCreated ? 'A cena 3D falhou durante o arranque.' : 'Este navegador não conseguiu abrir a cena 3D.';
+  if (detail) detail.textContent = `Erro de arranque: ${error?.message || 'causa desconhecida'}`;
+  message.hidden = false;
 }
 
 function startFallbackExperience() {
@@ -598,6 +609,10 @@ function startExperience() {
     'grandma-garage': {
       position: new THREE.Vector3(grandmaGarageCenter.x + 5.3, 6.8, grandmaGarageCenter.z + 20),
       target: new THREE.Vector3(grandmaGarageCenter.x, 3, grandmaGarageCenter.z)
+    },
+    fazenda: {
+      position: new THREE.Vector3(0, 1.62, 27),
+      target: new THREE.Vector3(0, 1.62, -8)
     }
   };
 
@@ -606,6 +621,7 @@ function startExperience() {
   const abandonedSite = new THREE.Group();
   const observatorySite = new THREE.Group();
   const grandmaGarageSite = new THREE.Group();
+  const farmSite = new THREE.Group();
   grandmaGarageSite.position.copy(grandmaGarageCenter);
   outside.add(gingerbreadSite, abandonedSite, observatorySite, grandmaGarageSite);
   const inside = new THREE.Group();
@@ -614,33 +630,88 @@ function startExperience() {
   const observatoryInside = new THREE.Group();
   inside.position.x = 2.7;
   mysteryInside.position.set(-13, 0, -7);
-  scene.add(outside, inside, mysteryInside, nestInside, observatoryInside);
+  scene.add(outside, farmSite, inside, mysteryInside, nestInside, observatoryInside);
+  farmSite.visible = false;
   inside.visible = false;
   mysteryInside.visible = false;
   nestInside.visible = false;
   observatoryInside.visible = false;
   let activeOutsideLocation = 'gingerbread';
+  let farmStage = 'farm';
+  let farmPerformanceMode = null;
+  let farmFrameAccumulator = 0;
+  let farmLastFrameTime = 0;
+
+  function syncFarmPerformanceMode(enabled) {
+    if (farmPerformanceMode === enabled) return;
+    farmPerformanceMode = enabled;
+    farmFrameAccumulator = 0;
+    farmLastFrameTime = performance.now();
+    renderer.shadowMap.enabled = !enabled;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, enabled ? 0.9 : 1.7));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    if (!enabled) renderer.shadowMap.needsUpdate = true;
+  }
+
+  function syncFarmStageUI() {
+    const forestArrival = activeOutsideLocation === 'fazenda' && farmStage === 'forest';
+    experience.classList.toggle('is-farm-arrival', forestArrival);
+    const entryPanel = $('#farm-entry-panel');
+    if (entryPanel) entryPanel.hidden = !forestArrival;
+    const farmTitle = $('#farm-title');
+    if (farmTitle) farmTitle.textContent = forestArrival ? 'Caminho da floresta' : 'Fazenda do Vovô';
+    const interiorHint = $('#interior-hint');
+    if (interiorHint) interiorHint.classList.toggle('is-visible', activeOutsideLocation === 'fazenda' && farmStage === 'farm');
+  }
 
   function setOutsideLocation(location) {
     activeOutsideLocation = location;
+    syncFarmPerformanceMode(location === 'fazenda');
     gingerbreadSite.visible = location === 'gingerbread';
     abandonedSite.visible = location === 'abandoned';
     observatorySite.visible = location === 'observatory';
     grandmaGarageSite.visible = location === 'grandma-garage';
+    farmSite.visible = location === 'fazenda';
+    outside.visible = location !== 'fazenda';
     experience.classList.toggle('is-away-location', location !== 'gingerbread');
+    experience.classList.toggle('is-farm', location === 'fazenda');
     $('#welcome-panel').classList.toggle('is-hidden', location !== 'gingerbread');
+    syncFarmStageUI();
+    const interiorHint = $('#interior-hint');
+    if (interiorHint) {
+      interiorHint.classList.toggle('is-visible', location === 'fazenda' && farmStage === 'farm');
+      if (location === 'fazenda' && interiorHint.lastChild) interiorHint.lastChild.textContent = ' Arrasta para olhar · WASD andar · Shift correr · ganha o jogo do galo para colher mandioca';
+    }
+    const destinationLabel = location === 'fazenda' ? 'Viajar para Portugal' : 'Viajar para o Brasil';
+    const flightLabel = $('#map-flight-label'), flightButton = $('#map-flight-button');
+    if (flightLabel) flightLabel.textContent = destinationLabel;
+    flightButton?.setAttribute('aria-label', destinationLabel);
+    const mapEyebrow = $('#map-eyebrow'), mapBoard = $('.map-board');
+    if (mapEyebrow) mapEyebrow.textContent = location === 'fazenda' ? 'Fazenda do Vovô · Brasil' : 'Portugal · Dezembro para ti';
+    mapBoard?.setAttribute('aria-label', location === 'fazenda' ? 'Local atual: Fazenda do Vovô, Brasil' : 'Mapa com quatro lugares para explorar');
+    if (location === 'fazenda') {
+      scene.background.set('#83c2ec');
+      scene.fog = new THREE.FogExp2(farmStage === 'forest' ? '#a9bd9f' : '#c8d8c3', farmStage === 'forest' ? 0.014 : 0.0038);
+      ambientLight.color.set('#fff0d4'); ambientLight.groundColor.set('#777344'); ambientLight.intensity = 1.65;
+      sunLight.color.set('#fff3d6'); sunLight.intensity = 2.25; sunLight.position.set(-18, 24, 5);
+    } else {
+      scene.background.set('#15263b'); scene.fog = new THREE.Fog('#24384a', 24, 78);
+      ambientLight.color.set('#d8efff'); ambientLight.groundColor.set('#293342'); ambientLight.intensity = 1.45;
+      sunLight.color.set('#c7ddff'); sunLight.intensity = 1.6; sunLight.position.set(-11, 18, 8);
+    }
   }
 
-  scene.add(new THREE.HemisphereLight('#d8efff', '#293342', 1.45));
-  const moon = new THREE.DirectionalLight('#c7ddff', 1.6);
-  moon.position.set(-11, 18, 8);
-  moon.castShadow = true;
-  moon.shadow.mapSize.set(1024, 1024);
-  moon.shadow.camera.left = -18;
-  moon.shadow.camera.right = 18;
-  moon.shadow.camera.top = 18;
-  moon.shadow.camera.bottom = -18;
-  scene.add(moon);
+  const ambientLight = new THREE.HemisphereLight('#d8efff', '#293342', 1.45);
+  scene.add(ambientLight);
+  const sunLight = new THREE.DirectionalLight('#c7ddff', 1.6);
+  sunLight.position.set(-11, 18, 8);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.camera.left = -48;
+  sunLight.shadow.camera.right = 48;
+  sunLight.shadow.camera.top = 48;
+  sunLight.shadow.camera.bottom = -48;
+  scene.add(sunLight);
 
   const textureLoader = new THREE.TextureLoader();
   textureLoader.crossOrigin = undefined;
@@ -648,7 +719,7 @@ function startExperience() {
   const snow = buildOutside(outside, interactive, grandmaGarageCenter);
   const chimneySmoke = buildChimneySmoke(outside);
   const door = buildCabinExterior(gingerbreadSite, interactive);
-  // Ajusta estes parâmetros em buildWinterBirdhouse para a posição na parede direita.
+
   const birdhouseFx = buildWinterBirdhouse(gingerbreadSite, nestInside, interactive);
   buildFarCabin(abandonedSite, [-13, 0, -7], 0.72, interactive);
   const abandonedPath = material('#dbe5e6', { roughness: 1 });
@@ -661,6 +732,18 @@ function startExperience() {
   const observatoryExteriorFx = Observatory3D.buildExterior(observatorySite, interactive);
   const observatoryFx = Observatory3D.buildRoom(observatoryInside, interactive);
   buildGrandmaGarage(grandmaGarageSite);
+  let farmFx = { update() {} };
+  try {
+    farmFx = window.Fazenda3D?.build(farmSite, interactive) || farmFx;
+  } catch (error) {
+    console.error('A Fazenda do Vovô não carregou; as restantes cenas 3D continuam disponíveis.', error);
+    const entryCopy = $('#farm-entry-panel .welcome-copy');
+    if (entryCopy) {
+      const details = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+      entryCopy.textContent = `Erro ao carregar a fazenda: ${details}`;
+    }
+    farmSite.clear();
+  }
   const indoorFx = buildInterior(inside, textureLoader, interactive, unlockedThrough, isLoveHeartUnlocked());
   const mysteryFx = buildMysteryInterior(mysteryInside, interactive);
   const mysteryLetter = mysteryFx.letter;
@@ -691,6 +774,7 @@ function startExperience() {
   let doorTargetAngle = -0.35;
   let fireNoise = null;
   let chimneyNoise = null;
+  let farmWind = null;
   let audioContext = null;
   let audioStarted = false;
   let toastTimer;
@@ -748,8 +832,13 @@ function startExperience() {
   window.setInterval(refreshCalendarClock, 60_000);
 
   $('#enter-button').addEventListener('click', () => enterCabin());
-  $('#leave-button').addEventListener('click', () => leaveCabin());
+  $('#enter-farm-button').addEventListener('click', enterFarmFromForest);
+  $('#leave-button').addEventListener('click', () => farmHouseInteriorActive ? exitFarmhouse() : activeOutsideLocation === 'fazenda' ? returnFromFarm() : leaveCabin());
   $('#map-open').addEventListener('click', openLocationMap);
+  $('#map-flight-button')?.addEventListener('click', () => {
+    if (activeOutsideLocation === 'fazenda') returnFromFarm();
+    else travelToFarm();
+  });
   $('#map-close').addEventListener('click', () => closeLocationMap());
   $('#map-overlay').addEventListener('click', (event) => {
     if (event.target === $('#map-overlay')) closeLocationMap();
@@ -760,12 +849,56 @@ function startExperience() {
   window.addEventListener('keydown', (event) => {
     const key = event.key.toLowerCase();
     if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    if (farmRace.active) {
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (farmRace.phase === 'running') boostFarmRace();
+      } else if (event.key === 'Escape' && farmRace.phase === 'selection') {
+        event.preventDefault();
+        closeFarmRace(true);
+      }
+      return;
+    }
+    if (farmGrainGame.active) {
+      if (event.code === 'Space' && !event.repeat) {
+        event.preventDefault();
+        takeFarmGrain();
+      }
+      return;
+    }
+    if (farmSplash.active) {
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (!event.repeat && ['ground-ready', 'small-ready', 'big-ready'].includes(farmSplash.phase)) tryFarmJump();
+        return;
+      }
+      if (event.key === 'Escape' && farmSplash.phase === 'result') {
+        event.preventDefault();
+        closeFarmSplashChallenge();
+        return;
+      }
+    }
+    if (farmTicTacToe.active) return;
+    if (farmCutscene.active) {
+      if (farmCutscene.phase !== 'musician-question' && (key === 'enter' || key === ' ')) {
+        event.preventDefault();
+        advanceFarmCutscene();
+      }
+      return;
+    }
+    if (event.code === 'Space' && activeOutsideLocation === 'fazenda' && farmStage === 'farm' && !farmHouseInteriorActive && !locationMapOpen && !farmMusicQuiz.active && !farmTicTacToe.active && !farmGrainGame.active && farmFx.isNearLakeRock(farmPlayer.x, farmPlayer.z)) {
+      event.preventDefault();
+      if (!event.repeat) tryFarmJump();
+      return;
+    }
+    if (farmMusicQuiz.active) return;
     if (key === 'm' && roomState === 'outside' && !transitioning) {
       if (locationMapOpen) closeLocationMap();
       else openLocationMap();
       event.preventDefault();
       return;
     }
+    if (activeOutsideLocation === 'fazenda' && ['w', 'a', 's', 'd'].includes(key)) { event.preventDefault(); return; }
     if (locationMapOpen || roomState !== 'outside' || transitioning || $('#modal-backdrop').classList.contains('is-open')) return;
     const horizontal = key === 'arrowleft' || key === 'a' ? -1 : key === 'arrowright' || key === 'd' ? 1 : 0;
     const vertical = key === 'arrowup' || key === 'w' ? -1 : key === 'arrowdown' || key === 's' ? 1 : 0;
@@ -812,7 +945,9 @@ function startExperience() {
   window.addEventListener('orientationchange', onResize);
   window.visualViewport?.addEventListener('resize', onResize);
 
-  animate();
+  // Deixa o arranque síncrono terminar antes do primeiro frame: animate usa
+  // estados locais declarados mais abaixo, incluindo farmPlayer.
+  requestAnimationFrame(animate);
   if (SHARED_STATE_ENABLED) {
     syncSharedState();
     window.setInterval(syncSharedState, 3500);
@@ -933,7 +1068,7 @@ function startExperience() {
   function onResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, farmPerformanceMode ? 0.9 : 1.7));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
   }
 
@@ -992,6 +1127,18 @@ function startExperience() {
     if (!hit) return;
     const root = findInteractiveRoot(hit.object);
     if (!root) return;
+    if (root.userData.kind === 'farm-house-photo') {
+      showFarmhousePhoto(root.userData.src);
+      return;
+    }
+    if (['farm-rosinha', 'farm-lost-piglet', 'farm-window-house', 'farm-house-exit', 'farm-beethoven-egg', 'farm-dog'].includes(root.userData.kind)) {
+      activateFarmObject(root);
+      return;
+    }
+    if (root.userData.kind === 'farm-cassava' || root.userData.kind === 'farm-maju' || root.userData.kind === 'farm-musician' || root.userData.kind === 'farm-chicken-gate' || root.userData.kind === 'farm-cousin' || root.userData.kind === 'farm-grain-shed') {
+      activateFarmObject(root);
+      return;
+    }
     if (root.userData.kind === 'gift') openGift(root.userData.day);
     if (root.userData.kind === 'poem-paper') openGift(root.userData.day);
     if (root.userData.kind === 'love-heart') showLoveMessage();
@@ -1021,6 +1168,120 @@ function startExperience() {
     if (root.userData.kind === 'mystery-paper') openMysteryLetter();
     if (root.userData.kind === 'mystery-dog') showShimiBone();
   }
+  function activateFarmObject(root) {
+    if (!farmPlayer.active || farmTicTacToe.active || farmMusicQuiz.active || farmGrainGame.active || farmRace.active || farmSplash.active || transitioning || locationMapOpen) return;
+    if (root.userData.kind === 'farm-cousin') {
+      interactWithFarmChickenCousin(root);
+      return;
+    }
+    if (root.userData.kind === 'farm-grain-shed') {
+      interactWithFarmGrainShed();
+      return;
+    }
+    if (root.userData.kind === 'farm-musician') {
+      if (!farmMajuHelped) {
+        showToast('Primeiro ajuda a Maju; depois podes fazer o desafio musical.');
+        return;
+      }
+      if (!farmChickenQuest.delivered || !farmPigletQuest.completed || !farmBeethovenUnlocked) {
+        const missing = [];
+        if (!farmChickenQuest.delivered) missing.push('levar os grãos aos primos');
+        if (!farmPigletQuest.completed) missing.push('devolver os dois filhotes à Rosinha');
+        if (!farmBeethovenUnlocked) missing.push('ajudar o Beethoven a sair do ovo');
+        showToast(`Antes do desafio musical, falta ${missing.join(', ')}.`);
+        return;
+      }
+      if (!farmMusicQuiz.completed) {
+        beginFarmMusicQuizCutscene(root);
+        return;
+      }
+      const result = farmFx.playMusician(root.userData.musicianId, farmPlayer.x, farmPlayer.z);
+      if (result.status === 'too-far') showToast(`Aproxima-te de ${result.name} para ouvir ${root.userData.instrument}.`);
+      else if (result.status === 'playing') {
+        startAudioOnce();
+        playFarmInstrumentPhrase(root.userData.musicianId);
+        showToast(`${result.name} toca ${result.instrument}.`);
+      }
+      return;
+    }
+    if (root.userData.kind === 'farm-chicken-gate') {
+      const hasKey = hasFarmInventoryItem('key');
+      const result = farmFx.unlockChickenGate(farmPlayer.x, farmPlayer.z, hasKey && farmSelectedItem === 'key');
+      if (result === 'too-far') showToast('Aproxima-te do portão do galinheiro para o destrancar.');
+      else if (result === 'needs-key') showToast(hasKey ? 'Seleciona a chave no inventario (tecla 1) e clica no portao.' : 'Ajuda a Maju primeiro para receber a chave do galinheiro.');
+      else if (result === 'opened') {
+        removeFarmInventoryItem('key');
+        showToast('O portão abriu! Clica num dos primos para falar com eles.');
+      } else showToast('O portão do galinheiro já está aberto.');
+      return;
+    }
+    if (root.userData.kind === 'farm-cassava') {
+      const result = farmFx.harvestCassava(farmPlayer.x, farmPlayer.z);
+      if (result === 'harvested') beginFarmRewardPickup('cassava', () => {
+        addFarmInventoryItem('cassava', 'Mandioca');
+        showToast('Mandioca guardada. Usa a tecla 1 ou toca no item; depois clica na Maju.');
+      });
+      else if (result === 'too-far') showToast('Aproxima-te da plantacao de mandioca para colher.');
+      else if (result === 'needs-game') startFarmCassavaGame();
+      else showToast(hasFarmInventoryItem('cassava') ? 'Ja tens mandioca no inventario. Leva-a a Maju.' : 'A mandioca ja foi colhida.');
+      return;
+    }
+
+    if (root.userData.kind === 'farm-rosinha') { interactWithRosinha(); return; }
+    if (root.userData.kind === 'farm-lost-piglet') { pickUpFarmPiglet(root); return; }
+    if (root.userData.kind === 'farm-window-house') { enterFarmhouse(root); return; }
+    if (root.userData.kind === 'farm-house-exit') { exitFarmhouse(); return; }
+    if (root.userData.kind === 'farm-beethoven-egg') { hatchFarmhouseBeethoven(); return; }
+    if (root.userData.kind === 'farm-dog') {
+      const name = farmFx.interactFarmDog(root, farmPlayer.x, farmPlayer.z);
+      if (name === 'too-far') showToast(`Aproxima-te de ${root.userData.dogName}.`);
+      else if (root.userData.dogName === 'Valentina') openFarmSplashChallenge();
+      else showToast(`${root.userData.dogName} abana a cauda ao ver-te!`);
+      return;
+    }
+    const hasSelectedCassava = hasFarmInventoryItem('cassava') && farmSelectedItem === 'cassava';
+    const result = farmFx.interactMaju(farmPlayer.x, farmPlayer.z, hasSelectedCassava);
+    if (result.status === 'too-far') showToast('Aproxima-te da Maju para interagir.');
+    else if (result.status === 'needs-cassava') showToast(hasFarmInventoryItem('cassava') ? 'Seleciona a mandioca no inventario e clica na Maju.' : 'Colhe mandioca na plantacao e traz uma raiz para a Maju.');
+    else if (result.status === 'fed') {
+      removeFarmInventoryItem('cassava');
+      showToast('A Maju adorou a mandioca! Segue-a ate a poça.');
+    }
+    else if (result.status === 'busy') showToast('A Maju está a dançar.');
+    else if (result.status === 'petted') showToast(`A Maju adora as festinhas! Mais ${result.remaining} festinhas e ela tem uma prenda para ti!`);
+    else if (result.status === 'subtitle') beginFarmMajuKeyCutscene(result.text);
+    else if (result.status === 'already-spoken') showToast('A Maju está feliz, de barriga para cima na lama.');
+  }
+  const farmInstrumentAudio = {
+    helena: new Audio('./assets/audio/helena-trumpet-fanfare.mp3'),
+    arlindo: new Audio('./assets/audio/arlindo-acoustic-guitar.mp3')
+  };
+  Object.values(farmInstrumentAudio).forEach((audio) => { audio.preload = 'auto'; audio.volume = 0.85; });
+  function playFarmInstrumentPhrase(musicianId) {
+    const selected = farmInstrumentAudio[musicianId];
+    if (!selected) return;
+    for (const audio of Object.values(farmInstrumentAudio)) {
+      if (audio === selected) continue;
+      audio.pause();
+      audio.currentTime = 0;
+    }
+    selected.pause();
+    selected.currentTime = 0;
+    selected.play().catch(() => showToast('Não foi possível reproduzir o som do instrumento.'));
+  }
+  function showFarmSubtitle(text) {
+    farmDialogue.textContent = text;
+    farmDialogue.hidden = false;
+    farmDialogue.classList.add('is-visible', 'is-subtitle');
+    window.clearTimeout(farmDialogueTimer);
+    farmDialogueTimer = window.setTimeout(hideFarmSubtitle, 5200);
+  }
+  function hideFarmSubtitle() {
+    window.clearTimeout(farmDialogueTimer);
+    farmDialogueTimer = null;
+    farmDialogue.classList.remove('is-visible', 'is-subtitle');
+    farmDialogue.hidden = true;
+  }
   function updateHover() {
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObjects(interactiveForCurrentRoom(), true)[0];
@@ -1036,12 +1297,17 @@ function startExperience() {
   function interactiveForCurrentRoom() {
     if (hatchCinematic) return [];
     if (roomState === 'outside') {
+      if (activeOutsideLocation === 'fazenda' && (farmTicTacToe.active || farmMusicQuiz.active || farmGrainGame.active || farmRace.active)) return [];
+      if (activeOutsideLocation === 'fazenda' && farmSplash.active) return [];
+      if (activeOutsideLocation === 'fazenda' && farmHouseInteriorActive) return interactive.filter((root) => ['farm-beethoven-egg', 'farm-house-exit', 'farm-house-photo'].includes(root.userData.kind));
       const locationKinds = activeOutsideLocation === 'gingerbread'
         ? ['door', 'birdhouse']
         : activeOutsideLocation === 'abandoned'
           ? ['mystery-window']
           : activeOutsideLocation === 'observatory'
             ? ['observatory-door']
+            : activeOutsideLocation === 'fazenda' && farmPlayer.active
+              ? ['farm-cassava', 'farm-maju', 'farm-musician', 'farm-chicken-gate', 'farm-cousin', 'farm-grain-shed', 'farm-rosinha', 'farm-lost-piglet', 'farm-window-house', 'farm-dog']
             : [];
       return interactive.filter((root) => locationKinds.includes(root.userData.kind));
     }
@@ -1067,7 +1333,7 @@ function startExperience() {
   }
 
   function openLocationMap() {
-    if (roomState !== 'outside' || transitioning || locationMapOpen) return;
+    if (roomState !== 'outside' || transitioning || locationMapOpen || farmCutscene.active || farmTicTacToe.active || farmMusicQuiz.active || farmGrainGame.active || farmRace.active || farmSplash.active || farmHouseInteriorActive) return;
     locationMapOpen = true;
     $('#map-overlay').hidden = false;
     $('#map-open').setAttribute('aria-expanded', 'true');
@@ -1083,6 +1349,7 @@ function startExperience() {
   }
 
   function visitMapLocation(location) {
+    if (location === 'fazenda') { travelToFarm(); return; }
     const view = outsideMapViews[location];
     if (!view || roomState !== 'outside' || transitioning) return;
     closeLocationMap();
@@ -1099,6 +1366,2094 @@ function startExperience() {
         setOutsideCameraLimits(view.position, view.target);
       }
     );
+  }
+
+  let farmReturn = null;
+  const farmMove = { x: 0, y: 0, pointer: null };
+  const farmKeys = new Set();
+  const farmDialogue = $('#farm-dialogue');
+  let farmDialogueTimer = null;
+  const farmPlayer = { x: 0, z: 15, yaw: 0, pitch: 0, height: 0, lookPointer: null, lastX: 0, lastY: 0, active: false };
+  const farmCutscene = { active: false, phase: 'idle', ready: false, lineIndex: 0, cameraTween: null, revealTimer: 0 };
+  let farmIntroductionCompleted = false;
+  let farmCassavaGuardiansIntroduced = false;
+  const farmChickenQuest = { accepted: false, grains: 0, delivered: false };
+  const farmPigletQuest = { accepted: false, found: 0, returned: 0, carrying: null, completed: false };
+  let farmBrazilFlagOwned = false;
+  let farmBeethovenUnlocked = false;
+  let farmHouseInteriorActive = false;
+  let farmHouseReturn = null;
+  const farmJump = { active: false, elapsed: 0, duration: 0.72, fromX: 0, fromZ: 0, toX: 0, toZ: 0 };
+  const farmCutscenePanel = $('#farm-cutscene');
+  const farmCutsceneSpeaker = $('#farm-cutscene-speaker');
+  const farmCutsceneLine = $('#farm-cutscene-line');
+  const farmCutsceneForm = $('#farm-cutscene-form');
+  const farmCutsceneQuestion = $('#farm-cutscene-question');
+  const farmCutsceneInput = $('#farm-cutscene-input');
+  const farmCutsceneFeedback = $('#farm-cutscene-feedback');
+  const farmCutsceneNext = $('#farm-cutscene-next');
+  const farmInventoryPanel = $('#farm-inventory');
+  const farmInventorySlots = [...document.querySelectorAll('[data-farm-inventory-slot]')];
+  const farmVuvuzelaUseButton = $('#farm-vuvuzela-use');
+  const farmJumpButton = $('#farm-jump-button');
+  const farmSplashOverlay = $('#farm-splash');
+  const farmSplashStatus = $('#farm-splash-status');
+  const farmSplashCancelButton = $('#farm-splash-cancel');
+  const farmSplashClimbButton = $('#farm-splash-climb');
+  const farmSplashCloseButton = $('#farm-splash-close');
+  const farmPickupFocus = $('#farm-pickup-focus');
+  const farmPickupName = $('#farm-pickup-name');
+  const farmMusicQuizOverlay = $('#farm-music-quiz');
+  const farmMusicQuizProgress = $('#farm-music-quiz-progress');
+  const farmMusicQuizTitle = $('#farm-music-quiz-title');
+  const farmMusicQuizSpeaker = $('#farm-music-quiz-speaker');
+  const farmMusicQuizPrompt = $('#farm-music-quiz-prompt');
+  const farmMusicQuizVisual = $('#farm-quiz-visual');
+  const farmMusicQuizChoices = $('#farm-quiz-choices');
+  const farmMusicQuizFeedback = $('#farm-music-quiz-feedback');
+  const farmMusicQuizNext = $('#farm-music-quiz-next');
+  const farmGrainGameOverlay = $('#farm-grain-game');
+  const farmGrainGameStatus = $('#farm-grain-game-status');
+  const farmGrainGameCount = $('#farm-grain-game-count');
+  const farmGrainGameSafeZone = $('#farm-grain-safe-zone');
+  const farmGrainGameNeedle = $('#farm-grain-needle');
+  const farmGrainGameSnake = $('#farm-grain-snake');
+  const farmGrainGameTakeButton = $('#farm-grain-take');
+  const farmGrainGameExitButton = $('#farm-grain-exit');
+  const farmGrainGameGrainSlots = [...document.querySelectorAll('[data-farm-grain]')];
+  const farmRaceOverlay = $('#farm-race');
+  const farmRaceSelection = $('#farm-race-selection');
+  const farmRaceChoiceButtons = [...document.querySelectorAll('[data-farm-race-choice]')];
+  const farmRaceStartButton = $('#farm-race-start');
+  const farmRaceCancelButton = $('#farm-race-cancel');
+  const farmRaceCountdown = $('#farm-race-countdown');
+  const farmRaceCountdownNumber = $('#farm-race-countdown-number');
+  const farmRaceLanes = $('#farm-race-lanes');
+  const farmRaceStatus = $('#farm-race-status');
+  const farmRaceShout = $('#farm-race-shout');
+  const farmRaceSpectators = $('#farm-race-spectators');
+  const farmRaceRunButton = $('#farm-race-run');
+  const farmRaceResult = $('#farm-race-result');
+  const farmRaceResultTitle = $('#farm-race-result-title');
+  const farmRaceResultLine = $('#farm-race-result-line');
+  const farmRaceCloseButton = $('#farm-race-close');
+  const farmCassavaOverlay = $('#farm-cassava-game');
+  const farmCassavaStatus = $('#farm-cassava-status');
+  const farmCassavaBoard = $('#farm-cassava-board');
+  const farmCassavaRetry = $('#farm-cassava-retry');
+  const farmCassavaClose = $('#farm-cassava-close');
+  const farmCassavaCells = [...farmCassavaBoard.querySelectorAll('[data-farm-cell]')];
+  const farmTicTacToe = { active: false, phase: 'idle', board: Array(9).fill(null), opponentTurn: 0, winningCells: [], cameraTween: null, returnView: null, returnWon: false, returnCassava: false };
+  const farmMusicQuiz = { active: false, completed: false, index: 0, answered: false };
+  const farmGrainGame = { active: false, phase: 'idle', grains: 0, elapsed: 0, marker: 0.02, direction: 1, safeStart: 0.4, wakeTimer: 0, returnPosition: null };
+  const farmRace = {
+    active: false, completed: false, trophyClaimed: false, phase: 'idle', selectedAnimal: null, runners: [],
+    elapsed: 0, countdown: 0, pace: 0, lastBoostAt: -Infinity, nextShoutAt: 0, shoutIndex: 0, returnPosition: null
+  };
+  const farmSplash = { active: false, completed: false, phase: 'idle', elapsed: 0, valentinaScore: 0, lauraScore: 0, jumpingFromRock: false, jumpingStage: null };
+  const farmInventory = [];
+  let farmSelectedItem = null;
+  let farmMajuHelped = false;
+  let farmVuvuzelaOwned = false;
+  let farmVuvuzelaEquipped = false;
+  let farmRaceTrophyOwned = false;
+  let farmFarewellComplete = false;
+  const farmJoystick = $('#farm-joystick'), farmJoystickKnob = $('#farm-joystick-knob');
+  const farmCousinDialogue = [
+    { id: 'samuel', speaker: 'Samuel', line: 'Aloalo? Woah, estás mais crescida desde que te vi.' },
+    { id: 'betina', speaker: 'Betina', line: 'Como sabemos que ela é a mesma Laura que conhecemos?' },
+    { id: 'timoteo', speaker: 'Timóteo', line: 'Acho que vamos ter de fazer um pequeno interrogatório...' }
+  ];
+  const farmChickenQuestDialogue = [
+    { id: 'samuel', speaker: 'Samuel', line: 'Os pintinhos tão cheios de fome, tadinhos.' },
+    { id: 'betina', speaker: 'Betina', line: 'Deve haver grãos lá na casinha.' },
+    { id: 'timoteo', speaker: 'Timóteo', line: 'Eu que não vou, minha galinha tá dormindo quietinha aqui.' },
+    { id: 'betina', speaker: 'Betina', line: 'Opa, prima! Vi você aí não!' },
+    { id: 'samuel', speaker: 'Samuel', line: 'Laura, cê poderia ir buscar grãos pras galinhas?' }
+  ];
+  const farmChickenThanksDialogue = [
+    { id: 'chicken-cousins', speaker: 'Samuel, Betina e Timóteo', line: 'Salvou, priminha, obrigado!!!' }
+  ];
+  const farmPigletIntroLine = 'Os meus dois filhotes saíram a explorar a fazenda. Ajudas-me a encontrar os dois e trazê-los de volta?';
+  const farmPigletThanksLine = 'Obrigada por reunires a minha família! Fica com a chave da casa das janelas.';
+  const farmRaceAnimals = [
+    { id: 'sol', name: 'Sol', icon: '🐕', pace: 1.02 },
+    { id: 'piglet', name: 'Filhote de porco', icon: '🐖', pace: 1.03 },
+    { id: 'rosinha', name: 'Rosinha', icon: '🐷', pace: 0.96 },
+    { id: 'maju', name: 'Maju', icon: '🐽', pace: 0.99 },
+    { id: 'hulk', name: 'Hulk', icon: '🐴', pace: 1.08 },
+    { id: 'chicken', name: 'Galinha', icon: '🐔', pace: 1.05 }
+  ];
+  const farmRaceDrivers = [
+    { name: 'Samuel', id: 'samuel' }, { name: 'Betina', id: 'betina' },
+    { name: 'Timóteo', id: 'timoteo' }, { name: 'Helena', id: 'helena' },
+  ];
+  function hasFarmInventoryItem(id) {
+    return farmInventory.some((item) => item.id === id);
+  }
+  function renderFarmInventory() {
+    farmInventoryPanel.hidden = farmInventory.length === 0;
+    experience.classList.toggle('has-farm-inventory', farmInventory.length > 0);
+    farmInventorySlots.forEach((slot, index) => {
+      const item = farmInventory[index];
+      const icon = slot.querySelector('.farm-inventory-icon');
+      const name = slot.querySelector('.farm-inventory-name');
+      const equipped = Boolean(item?.id === 'vuvuzela' && farmVuvuzelaEquipped);
+      const selected = Boolean(item && (farmSelectedItem === item.id || equipped));
+      slot.disabled = !item;
+      slot.classList.toggle('is-selected', selected);
+      slot.setAttribute('aria-pressed', String(selected));
+      slot.setAttribute('aria-label', item ? `Espaco ${index + 1}: ${item.name}${equipped ? ', equipada' : farmSelectedItem === item.id ? ', selecionado' : ''}` : `Espaco ${index + 1} vazio`);
+      icon.innerHTML = !item ? '' : ['key', 'house-key'].includes(item.id)
+        ? '<svg viewBox="0 0 64 42"><circle cx="15" cy="21" r="9" fill="none" stroke="#f4cb55" stroke-width="6"/><path d="M23 21h34v7H46v7h-8v-7H23z" fill="#f4cb55"/></svg>'
+        : item.id === 'cassava'
+          ? '<svg viewBox="0 0 64 42"><path d="M30 7c-5 6-7 12-6 18 1 4 4 6 8 7 4 1 8-2 8-7 0-7-4-13-10-18z" fill="#ead8ad" stroke="#9b7550" stroke-width="2"/><path d="M20 14c-3 5-4 9-2 13 1 3 4 4 7 2m17-12c4 4 5 8 3 12-1 3-4 4-7 2" fill="#ead8ad" stroke="#9b7550" stroke-width="2" stroke-linecap="round"/></svg>'
+          : item.id === 'brazil-flag'
+            ? '<svg viewBox="0 0 64 42"><path d="M6 6h52v30H6z" fill="#138344"/><path d="m32 9 20 12-20 12L12 21z" fill="#f4d447"/><circle cx="32" cy="21" r="7" fill="#2354a2"/><path d="M26 20q6-5 12 0" fill="none" stroke="#fff" stroke-width="1.3"/></svg>'
+            : item.id === 'race-trophy'
+              ? '<svg viewBox="0 0 64 42"><path d="M21 5h22v8c0 10-5 15-11 15s-11-5-11-15z" fill="#f0c64c" stroke="#9b6b22" stroke-width="2"/><path d="M21 9H9v5c0 7 5 10 13 10m21-15h12v5c0 7-5 10-13 10" fill="none" stroke="#e9bb43" stroke-width="4"/><path d="M29 27h6v7h-6zM23 34h18v5H23z" fill="#c68c32"/></svg>'
+              : '<svg viewBox="0 0 64 42"><path d="M5 18h25l24-14v34L30 24H5z" fill="#f2c51d" stroke="#8c6714" stroke-width="2.5" stroke-linejoin="round"/><path d="M31 18h14v8H31z" fill="#128342"/><path d="M7 17v9" stroke="#8c6714" stroke-width="4" stroke-linecap="round"/></svg>';
+      name.textContent = item?.name || '';
+    });
+    farmVuvuzelaUseButton.hidden = !farmVuvuzelaEquipped;
+  }
+  function addFarmInventoryItem(id, name) {
+    if (hasFarmInventoryItem(id)) return true;
+    if (farmInventory.length >= 3) {
+      showToast('O inventario esta cheio. Tem espaco para tres objetos.');
+      return false;
+    }
+    farmInventory.push({ id, name });
+    renderFarmInventory();
+    return true;
+  }
+  function removeFarmInventoryItem(id) {
+    const index = farmInventory.findIndex((item) => item.id === id);
+    if (index < 0) return;
+    farmInventory.splice(index, 1);
+    if (farmSelectedItem === id) farmSelectedItem = null;
+    if (id === 'vuvuzela') {
+      farmVuvuzelaOwned = false;
+      farmVuvuzelaEquipped = false;
+      farmFx.setVuvuzelaEquipped(camera, false);
+    }
+    renderFarmInventory();
+  }
+  function useFarmInventorySlot(index) {
+    const item = farmInventory[index];
+    if (!item || activeOutsideLocation !== 'fazenda' || farmStage !== 'farm') return;
+    if (item.id === 'key' || item.id === 'house-key' || item.id === 'cassava') {
+      if (farmVuvuzelaEquipped) {
+        farmVuvuzelaEquipped = false;
+        farmFx.setVuvuzelaEquipped(camera, false);
+      }
+      farmSelectedItem = farmSelectedItem === item.id ? null : item.id;
+      renderFarmInventory();
+      if (farmSelectedItem === 'key') showToast('Chave selecionada. Clica no portao do galinheiro para o abrir.');
+      else if (farmSelectedItem === 'house-key') showToast('Chave selecionada. Clica na porta da casa com janelas.');
+      else if (farmSelectedItem === 'cassava') showToast('Mandioca selecionada. Clica na Maju para lha dar.');
+      return;
+    }
+    if (item.id === 'vuvuzela') {
+      farmSelectedItem = null;
+      farmVuvuzelaEquipped = !farmVuvuzelaEquipped;
+      farmFx.setVuvuzelaEquipped(camera, farmVuvuzelaEquipped);
+      renderFarmInventory();
+      showToast(farmVuvuzelaEquipped ? 'Vuvuzela na mao. Usa F ou o botao Tocar.' : 'Guardaste a vuvuzela.');
+    }
+  }
+  farmInventorySlots.forEach((slot) => {
+    slot.addEventListener('click', () => useFarmInventorySlot(Number(slot.dataset.farmInventorySlot) - 1));
+  });
+  const farmSuccessDialogue = [
+    { id: 'samuel', speaker: 'Samuel', line: 'Opaopa, desculpa termos duvidado!' },
+    { id: 'betina', speaker: 'Betina', line: 'Parvos, reconhecia-te a quilómetros, priminha! Vem brincar na quinta connosco, há tanto a fazer!!' }
+  ];
+  const farmMusicQuizIntroDialogue = [
+    { id: 'arlindo', speaker: 'Arlindo', line: 'E como tá, Laurinha?' },
+    { id: 'helena', speaker: 'Helena', line: 'Tá diferente, pelos vistos. Curto do novo corte.' },
+    { id: 'arlindo', speaker: 'Arlindo', line: 'Ainda se lembra do que te ensinei?' },
+    { id: 'helena', speaker: 'Helena', line: 'Acho que tá na hora de testar.' },
+    { id: 'arlindo', speaker: 'Arlindo', line: 'E que tal testar o que ela sabe sobre trompete também? Que que cê acha, Nena?' },
+    { id: 'helena', speaker: 'Helena', line: 'Obaa, assim eu gosto!' }
+  ];
+  const farmCassavaGuardiansDialogue = [
+    { id: 'beatriz', speaker: 'Beatriz', line: 'Opa Laurinha, quem disse que cê podia levar a mandioca assim sem mais nem menos?' },
+    { id: 'fabricio', speaker: 'Fabrício', line: 'Não olha pra mim não, tem que escutar sua mãe...' },
+    { id: 'jair', speaker: 'Jair', line: 'Plantamos isto quando cê ainda era pequenina. Que tal um jogo antes de colher?' },
+    { id: 'beatriz', speaker: 'Beatriz', line: 'Solta o desafio!!!' }
+  ];
+  function showFarmCutsceneLine(dialogue) {
+    farmCutsceneSpeaker.textContent = dialogue.speaker;
+    farmCutsceneLine.textContent = dialogue.line;
+    farmCutsceneForm.hidden = true;
+    farmCutsceneNext.hidden = false;
+    farmCutsceneNext.disabled = !farmCutscene.ready;
+    farmCutsceneNext.innerHTML = 'Continuar <span aria-hidden="true">↵</span>';
+    if (dialogue.id) {
+      const focus = dialogue.id === 'chicken-cousins'
+        ? farmFx.getCutsceneFocus('chicken-cousins')
+        : farmFx.getCharacterFocus(dialogue.id);
+      tweenFarmCamera(farmShotPosition(focus, 5.2, 0.35), focus, 0.72, () => {
+        farmCutscene.ready = true;
+        farmCutsceneNext.disabled = false;
+        farmCutsceneNext.focus();
+      });
+    }
+  }
+  function tweenFarmCamera(position, target, duration = 1.1, onComplete = null) {
+    const fromDirection = camera.getWorldDirection(new THREE.Vector3());
+    const fromTarget = camera.position.clone().add(fromDirection.multiplyScalar(10));
+    farmCutscene.ready = false;
+    farmCutsceneNext.disabled = true;
+    farmCutscene.cameraTween = {
+      fromPosition: camera.position.clone(), fromTarget,
+      toPosition: position.clone(), toTarget: target.clone(),
+      duration, elapsed: 0, onComplete
+    };
+  }
+  function farmShotPosition(focus, distance = 7.5, height = 1.45) {
+    return new THREE.Vector3(focus.x, focus.y + height, focus.z + distance);
+  }
+  function startFarmIntroduction() {
+    if (farmIntroductionCompleted) {
+      farmPlayer.active = true;
+      updateFarmMovement(0);
+      showToast('A quinta é tua! Os primos estão no galinheiro com as galinhas.');
+      return;
+    }
+    hideFarmSubtitle();
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'cousins-dialogue';
+    farmCutscene.lineIndex = 0;
+    farmCutscene.revealTimer = 0;
+    farmCutscenePanel.hidden = false;
+    experience.classList.add('is-farm-cutscene');
+    farmFx.setMusicianNameTagsVisible(false);
+    showFarmCutsceneLine(farmCousinDialogue[0]);
+  }
+  function askFarmMusicianNames() {
+    farmCutscene.phase = 'musician-question-dialogue';
+    farmCutscene.ready = false;
+    farmCutsceneSpeaker.textContent = 'Betina';
+    farmCutsceneLine.textContent = 'Se és mesmo a Laura, quais são os nomes deles?';
+    farmCutsceneNext.hidden = false;
+    farmCutsceneNext.innerHTML = 'Continuar <span aria-hidden="true">↵</span>';
+    farmCutsceneForm.hidden = true;
+    farmCutsceneInput.value = '';
+    farmCutsceneQuestion.textContent = 'Se és mesmo a Laura, quais são os nomes deles?';
+    farmCutsceneFeedback.textContent = '';
+    farmFx.faceMusiciansTowardCamera(true);
+    const askerFocus = farmFx.getCharacterFocus('betina');
+    tweenFarmCamera(farmShotPosition(askerFocus, 5.2, 0.35), askerFocus, 0.7, () => {
+      farmCutscene.ready = true;
+      farmCutsceneNext.disabled = false;
+      farmCutsceneNext.focus();
+    });
+  }
+  function showFarmMusicianAnswer() {
+    farmCutscene.phase = 'musician-question';
+    farmCutscene.ready = false;
+    farmCutsceneNext.hidden = true;
+    farmCutsceneForm.hidden = true;
+    farmCutsceneSpeaker.textContent = '';
+    farmCutsceneLine.textContent = '';
+    farmFx.faceMusiciansTowardCamera(true);
+    const musicFocus = farmFx.getCutsceneFocus('musicians');
+    tweenFarmCamera(farmShotPosition(musicFocus, 8.2, 0.5), musicFocus, 0.9, () => {
+      farmCutscene.ready = true;
+      farmCutsceneForm.hidden = false;
+      farmCutsceneInput.focus();
+    });
+  }
+  function showFarmSuccessDialogue() {
+    farmCutscene.phase = 'success-dialogue';
+    farmCutscene.lineIndex = 0;
+    farmCutscene.ready = true;
+    farmFx.faceMusiciansTowardCamera(false);
+    showFarmCutsceneLine(farmSuccessDialogue[0]);
+    farmCutsceneNext.focus();
+  }
+  function finishFarmIntroduction() {
+    farmIntroductionCompleted = true;
+    farmCutscene.active = false;
+    farmCutscene.phase = 'idle';
+    farmCutscene.ready = false;
+    farmCutscene.cameraTween = null;
+    farmCutscenePanel.hidden = true;
+    experience.classList.remove('is-farm-cutscene');
+    farmFx.setMusicianNameTagsVisible(true);
+    const position = new THREE.Vector3(0, 1.62, -19);
+    const target = new THREE.Vector3(9, 1.62, -43);
+    const direction = target.clone().sub(position).normalize();
+    farmPlayer.x = position.x;
+    farmPlayer.z = position.z;
+    farmPlayer.yaw = Math.atan2(direction.x, -direction.z);
+    farmPlayer.pitch = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1));
+    farmPlayer.active = true;
+    updateFarmMovement(0);
+    showToast('A quinta é tua! Os primos foram brincar com as galinhas no galinheiro.');
+  }
+  function beginChickenCoopReveal() {
+    farmFx.placeCousinsAtChickenCoop();
+    farmCutscene.phase = 'chicken-reveal';
+    farmCutscene.ready = false;
+    farmCutsceneSpeaker.textContent = 'Na quinta';
+    farmCutsceneLine.textContent = 'Os primos já foram para o galinheiro brincar com as galinhas.';
+    farmCutsceneForm.hidden = true;
+    farmCutsceneNext.hidden = true;
+    const focus = farmFx.getCutsceneFocus('chickens');
+    tweenFarmCamera(farmShotPosition(focus, 9.2, 2.0), focus, 1.0, () => { farmCutscene.revealTimer = 1.8; });
+  }
+  function showFarmMajuLine(line) {
+    farmCutsceneSpeaker.textContent = 'Maju';
+    farmCutsceneLine.textContent = line;
+    farmCutsceneForm.hidden = true;
+    farmCutsceneNext.hidden = false;
+    farmCutsceneNext.disabled = true;
+    farmCutsceneNext.innerHTML = 'Continuar <span aria-hidden="true">&#8629;</span>';
+    const focus = farmFx.getMajuFocus();
+    tweenFarmCamera(farmShotPosition(focus, 4.8, 0.3), focus, 0.72, () => {
+      farmCutscene.ready = true;
+      farmCutsceneNext.disabled = false;
+      farmCutsceneNext.focus();
+    });
+  }
+  function beginFarmMajuKeyCutscene(text) {
+    hideFarmSubtitle();
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'maju-key';
+    farmCutscene.lineIndex = 0;
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = false;
+    experience.classList.add('is-farm-cutscene');
+    farmFx.setMusicianNameTagsVisible(false);
+    showFarmMajuLine(text.replace(/^Maju:\s*/i, ''));
+  }
+  function returnFarmCameraToPlayer(onComplete) {
+    const position = new THREE.Vector3(farmPlayer.x, 1.62, farmPlayer.z);
+    const direction = new THREE.Vector3(
+      Math.sin(farmPlayer.yaw) * Math.cos(farmPlayer.pitch),
+      Math.sin(farmPlayer.pitch),
+      -Math.cos(farmPlayer.yaw) * Math.cos(farmPlayer.pitch)
+    );
+    tweenFarmCamera(position, position.clone().add(direction), 0.8, onComplete);
+  }
+  function showFarmFarewellLine() {
+    farmCutscene.phase = 'farm-farewell';
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = false;
+    farmCutsceneSpeaker.textContent = 'Todos';
+    farmCutsceneLine.textContent = 'Tivemos saudades! Foi bom voltar a ver-te, até sempre Laurinha!';
+    farmCutsceneForm.hidden = true;
+    farmCutsceneNext.hidden = true;
+    const focus = new THREE.Vector3(60, 1.15, -52.1);
+    tweenFarmCamera(farmShotPosition(focus, 15, 5), focus, 1.05, () => { farmCutscene.revealTimer = 4.2; });
+  }
+  function beginFarmFarewell() {
+    if (farmFarewellComplete || activeOutsideLocation !== 'fazenda') return;
+    farmFarewellComplete = true;
+    hideFarmSubtitle();
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmFx.beginFarmFarewellScene();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'farm-farewell';
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = false;
+    experience.classList.add('is-farm-cutscene');
+    showFarmFarewellLine();
+  }
+  function takeLauraBackToPortugal() {
+    farmCutscene.active = false;
+    farmCutscene.phase = 'idle';
+    farmCutscene.ready = false;
+    farmCutscene.cameraTween = null;
+    farmCutscenePanel.hidden = true;
+    experience.classList.remove('is-farm-cutscene');
+    farmFx.resetAfterFarewell();
+    if (farmVuvuzelaEquipped) {
+      farmVuvuzelaEquipped = false;
+      farmFx.setVuvuzelaEquipped(camera, false);
+      renderFarmInventory();
+    }
+    hideFarmSubtitle();
+    closeLocationMap(false);
+    launchFlightTransition(true);
+    const view = outsideMapViews.gingerbread;
+    beginTransition(camera.position.clone(), controls.target.clone(), view.position.clone(), view.target.clone(), 'outside', null, () => {
+      setOutsideLocation('gingerbread');
+      setOutsideCameraLimits(view.position, view.target);
+      syncFireplaceSound();
+    }, () => {
+      farmPlayer.active = false;
+      farmPlayer.lookPointer = null;
+      farmKeys.clear(); resetFarmStick();
+      farmReturn = null;
+      openLocationMap();
+    });
+    transitionData.duration = 2700;
+  }
+  function beginFarmRewardPickup(type, onCollected) {
+    const shouldStartFarmFarewell = type === 'race-trophy' && farmRace.completed && !farmFarewellComplete;
+    const names = { key: 'Chave do galinheiro', 'house-key': 'Chave da casa', cassava: 'Mandioca', 'brazil-flag': 'Bandeira do Brasil', vuvuzela: 'Vuvuzela', 'race-trophy': 'Troféu Melhor Cowboy da Quinta' };
+    hideFarmSubtitle();
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'item-pickup';
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = true;
+    farmPickupName.textContent = names[type] || 'Objeto';
+    farmPickupFocus.hidden = false;
+    experience.classList.add('is-farm-cutscene', 'is-farm-item-pickup');
+    const focus = farmFx.getRewardFocus(type);
+    const cameraFocus = focus.clone().add(new THREE.Vector3(0, 1.2, 0));
+    tweenFarmCamera(farmShotPosition(cameraFocus, 5.2, 0.3), cameraFocus, 0.62, () => { farmCutscene.ready = true; });
+    farmFx.collectRewardItem(type, camera, () => {
+      onCollected?.();
+      farmPickupFocus.hidden = true;
+      farmFx.setMusicianNameTagsVisible(true);
+      returnFarmCameraToPlayer(() => {
+        farmCutscene.active = false;
+        farmCutscene.phase = 'idle';
+        farmCutscene.cameraTween = null;
+        farmCutscenePanel.hidden = true;
+        experience.classList.remove('is-farm-cutscene', 'is-farm-item-pickup');
+        farmPlayer.active = true;
+        updateFarmMovement(0);
+        if (shouldStartFarmFarewell) beginFarmFarewell();
+      });
+    }, 0.72);
+  }
+  function finishFarmMajuKeyCutscene() {
+    beginFarmRewardPickup('key', () => {
+      farmMajuHelped = true;
+      if (addFarmInventoryItem('key', 'Chave')) showToast('A Maju deu-te a chave. Seleciona-a no inventario para abrir o portao.');
+    });
+  }
+  function beginFarmMusicQuizCutscene(root) {
+    const musicianPosition = root?.getWorldPosition?.(new THREE.Vector3());
+    if (musicianPosition && Math.hypot(farmPlayer.x - musicianPosition.x, farmPlayer.z - musicianPosition.z) > 7.5) {
+      showToast('Aproxima-te do palco para falares com Helena e Arlindo.');
+      return;
+    }
+    hideFarmSubtitle();
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'music-quiz-intro';
+    farmCutscene.lineIndex = 0;
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = false;
+    experience.classList.add('is-farm-cutscene');
+    farmFx.setMusicianNameTagsVisible(false);
+    farmFx.faceMusiciansTowardCamera(true);
+    showFarmCutsceneLine(farmMusicQuizIntroDialogue[0]);
+  }
+  function finishFarmChickenCutscene(onReturn = null) {
+    farmCutscene.phase = 'chicken-quest-return';
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = true;
+    farmCutsceneForm.hidden = true;
+    farmCutsceneNext.hidden = true;
+    returnFarmCameraToPlayer(() => {
+      farmCutscene.active = false;
+      farmCutscene.phase = 'idle';
+      farmCutscene.ready = false;
+      farmCutscene.cameraTween = null;
+      experience.classList.remove('is-farm-cutscene');
+      farmPlayer.active = true;
+      onReturn?.();
+      updateFarmMovement(0);
+    });
+  }
+  function beginFarmChickenQuestDialogue() {
+    farmFx.faceChickenCousinsTowardPlayer(farmPlayer.x, farmPlayer.z);
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'chicken-quest-dialogue';
+    farmCutscene.lineIndex = 0;
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = false;
+    experience.classList.add('is-farm-cutscene');
+    showFarmCutsceneLine(farmChickenQuestDialogue[0]);
+  }
+  function beginFarmChickenThanksDialogue() {
+    farmChickenQuest.delivered = true;
+    farmFx.faceChickenCousinsTowardPlayer(farmPlayer.x, farmPlayer.z);
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'chicken-thanks-dialogue';
+    farmCutscene.lineIndex = 0;
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = false;
+    experience.classList.add('is-farm-cutscene');
+    showFarmCutsceneLine(farmChickenThanksDialogue[0]);
+  }
+  function interactWithFarmChickenCousin(root) {
+    if (!farmFx.isChickenGateOpen()) {
+      showToast('Abre o portão do galinheiro para falares com os primos.');
+      return;
+    }
+    const focus = farmFx.getCharacterFocus(root.userData.cousinId);
+    if (Math.hypot(farmPlayer.x - focus.x, farmPlayer.z - focus.z) > 4.7) {
+      showToast(`Aproxima-te de ${root.userData.cousinId === 'timoteo' ? 'Timóteo' : root.userData.cousinId === 'betina' ? 'Betina' : 'Samuel'} para falar.`);
+      return;
+    }
+    if (!farmChickenQuest.accepted) {
+      beginFarmChickenQuestDialogue();
+      return;
+    }
+    if (farmChickenQuest.delivered) {
+      showToast('Os primos voltaram a brincar com as galinhas.');
+      return;
+    }
+    if (farmChickenQuest.grains >= 4) {
+      beginFarmChickenThanksDialogue();
+      return;
+    }
+    showToast(`Os primos ainda precisam de grãos. Já tens ${farmChickenQuest.grains} de 4; procura a casinha.`);
+  }
+  function beginFarmPigletQuestDialogue() {
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'piglet-quest-dialogue';
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = false;
+    experience.classList.add('is-farm-cutscene');
+    farmCutsceneSpeaker.textContent = 'Rosinha';
+    farmCutsceneLine.textContent = farmPigletIntroLine;
+    farmCutsceneForm.hidden = true;
+    farmCutsceneNext.hidden = false;
+    farmCutsceneNext.innerHTML = 'Procurar os filhotes <span aria-hidden="true">↵</span>';
+    const focus = farmFx.getRosinhaFocus();
+    tweenFarmCamera(farmShotPosition(focus, 4.8, 0.4), focus, 0.72, () => {
+      farmCutscene.ready = true;
+      farmCutsceneNext.disabled = false;
+      farmCutsceneNext.focus();
+    });
+  }
+  function interactWithRosinha() {
+    const proximity = farmFx.interactRosinha(farmPlayer.x, farmPlayer.z);
+    if (proximity === 'too-far') { showToast('Aproxima-te da Rosinha para falares com ela.'); return; }
+    if (farmPigletQuest.completed) { showToast('Rosinha e os filhotes estão juntos e felizes.'); return; }
+    if (farmPigletQuest.carrying) {
+      farmFx.returnLostPiglet(farmPigletQuest.carrying);
+      farmPigletQuest.carrying = null;
+      farmPigletQuest.returned++;
+      if (farmPigletQuest.returned >= 2) beginFarmRosinhaThanksDialogue();
+      else showToast(`Um filhote voltou para junto da Rosinha. Falta encontrar o outro (${farmPigletQuest.returned} de 2 devolvidos).`);
+      return;
+    }
+    if (!farmPigletQuest.accepted) { beginFarmPigletQuestDialogue(); return; }
+    showToast(`A Rosinha ainda espera os filhotes. Devolveste ${farmPigletQuest.returned} de 2.`);
+  }
+  function pickUpFarmPiglet(root) {
+    if (!farmPigletQuest.accepted) { showToast('Fala com a Rosinha para saberes quem são estes filhotes.'); return; }
+    if (farmPigletQuest.carrying) { showToast('Leva primeiro este filhote de volta à Rosinha.'); return; }
+    const result = farmFx.pickUpLostPiglet(root.userData.pigletId, camera);
+    if (result !== 'picked-up') { showToast('Este filhote já está a salvo.'); return; }
+    farmPigletQuest.carrying = root.userData.pigletId;
+    farmPigletQuest.found++;
+    showToast('Apanhaste um filhote! Leva-o até à Rosinha.');
+  }
+  function beginFarmRosinhaThanksDialogue() {
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'piglet-thanks-dialogue';
+    farmCutscene.lineIndex = 0;
+    farmCutscene.ready = true;
+    farmCutscenePanel.hidden = false;
+    experience.classList.add('is-farm-cutscene');
+    farmCutsceneSpeaker.textContent = 'Rosinha';
+    farmCutsceneLine.textContent = farmPigletThanksLine;
+    farmCutsceneForm.hidden = true;
+    farmCutsceneNext.hidden = false;
+    farmCutsceneNext.disabled = false;
+    farmCutsceneNext.innerHTML = 'Receber recompensa <span aria-hidden="true">↵</span>';
+    farmCutsceneNext.focus();
+  }
+  function finishFarmRosinhaReward() {
+    farmPigletQuest.completed = true;
+    beginFarmRewardPickup('house-key', () => {
+      addFarmInventoryItem('house-key', 'Chave da casa');
+      showToast('A Rosinha deu-te a chave da casa com janelas.');
+    });
+  }
+  function enterFarmhouse() {
+    const hasKey = hasFarmInventoryItem('house-key') && farmSelectedItem === 'house-key';
+    const result = farmFx.openFarmhouse(farmPlayer.x, farmPlayer.z, hasKey);
+    if (result === 'too-far') { showToast('Aproxima-te da porta da casa com janelas.'); return; }
+    if (result === 'needs-key') { showToast(hasFarmInventoryItem('house-key') ? 'Seleciona a chave da casa no inventário.' : 'A Rosinha tem a chave da casa. Ajuda-a a encontrar os filhotes.'); return; }
+    if (result === 'opened') removeFarmInventoryItem('house-key');
+    farmHouseReturn = { x: farmPlayer.x, z: farmPlayer.z, yaw: farmPlayer.yaw, pitch: farmPlayer.pitch };
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'farmhouse-opening';
+    farmCutscene.ready = false;
+    farmCutscene.revealTimer = 0;
+    farmCutscenePanel.hidden = true;
+    experience.classList.add('is-farm-cutscene');
+    const focus = farmFx.getFarmhouseDoorFocus();
+    tweenFarmCamera(farmShotPosition(focus, 4.4, 0.4), focus, 0.72, () => { farmCutscene.revealTimer = 0.72; });
+  }
+  function beginFarmhouseInteriorEntry() {
+    farmCutscene.phase = 'farmhouse-entering';
+    farmFx.setFarmhouseInterior(true);
+    const view = farmFx.getFarmhouseInteriorView();
+    tweenFarmCamera(view.position, view.target, 0.9, () => {
+      farmHouseInteriorActive = true;
+      const direction = view.target.clone().sub(view.position).normalize();
+      farmPlayer.x = view.position.x;
+      farmPlayer.z = view.position.z;
+      farmPlayer.yaw = Math.atan2(direction.x, -direction.z);
+      farmPlayer.pitch = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1));
+      farmPlayer.active = true;
+      farmCutscene.active = false;
+      farmCutscene.phase = 'idle';
+      farmCutscene.ready = false;
+      farmCutscene.cameraTween = null;
+      farmCutscenePanel.hidden = true;
+      experience.classList.remove('is-farm-cutscene');
+      $('#leave-button').textContent = 'Sair da casa';
+      updateFarmMovement(0);
+      showToast(farmBeethovenUnlocked ? 'Beethoven passeia pela fazenda.' : 'Há um ovo dentro da casa. Aproxima-te e clica nele.');
+    });
+  }
+  function exitFarmhouse() {
+    if (!farmHouseInteriorActive || farmCutscene.active) return;
+    const saved = farmHouseReturn || { x: 60, z: -56.4, yaw: 0, pitch: -0.05 };
+    farmPlayer.x = saved.x;
+    farmPlayer.z = saved.z;
+    farmPlayer.yaw = saved.yaw;
+    farmPlayer.pitch = saved.pitch;
+    farmPlayer.active = false;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'farmhouse-exit';
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = true;
+    experience.classList.add('is-farm-cutscene');
+    returnFarmCameraToPlayer(() => {
+      farmFx.setFarmhouseInterior(false);
+      farmHouseInteriorActive = false;
+      farmCutscene.active = false;
+      farmCutscene.phase = 'idle';
+      farmCutscene.cameraTween = null;
+      farmCutscenePanel.hidden = true;
+      experience.classList.remove('is-farm-cutscene');
+      farmPlayer.active = true;
+      $('#leave-button').textContent = 'Voltar ao Mapa';
+      updateFarmMovement(0);
+    });
+  }
+  function hatchFarmhouseBeethoven() {
+    if (!farmHouseInteriorActive) return;
+    if (farmBeethovenUnlocked) { showToast('Beethoven já saiu do ovo e anda pela fazenda.'); return; }
+    farmPlayer.active = false;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'beethoven-hatch-shake';
+    farmCutscene.ready = false;
+    farmCutscene.revealTimer = 0;
+    farmCutscenePanel.hidden = true;
+    experience.classList.add('is-farm-cutscene');
+    farmFx.beginBeethovenHatch();
+    const focus = farmFx.getFarmhouseEggFocus();
+    const cameraPosition = new THREE.Vector3(focus.x + 2.4, focus.y + 0.9, focus.z - 3.8);
+    tweenFarmCamera(cameraPosition, focus, 0.7, () => {
+      farmCutscene.revealTimer = 0.9;
+    });
+  }
+  function farmBeethovenShot(focus) {
+    return new THREE.Vector3(
+      THREE.MathUtils.clamp(focus.x + 2.4, 52.3, 68.5),
+      Math.max(1.8, focus.y + 1.0),
+      Math.max(-65.1, focus.z - 4.2)
+    );
+  }
+  function showBeethovenDialogue(phase, speaker, line, focus) {
+    farmCutscene.phase = phase;
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = false;
+    farmCutsceneSpeaker.textContent = speaker;
+    farmCutsceneLine.textContent = line;
+    farmCutsceneForm.hidden = true;
+    farmCutsceneNext.hidden = false;
+    farmCutsceneNext.disabled = true;
+    farmCutsceneNext.innerHTML = 'Continuar <span aria-hidden="true">↵</span>';
+    tweenFarmCamera(farmBeethovenShot(focus), focus, 0.68, () => {
+      farmCutscene.ready = true;
+      farmCutsceneNext.disabled = false;
+      farmCutsceneNext.focus();
+    });
+  }
+  function interactWithFarmGrainShed() {
+    if (!farmFx.isChickenGateOpen()) {
+      showToast('Abre o portão do galinheiro primeiro.');
+      return;
+    }
+    if (!farmChickenQuest.accepted) {
+      showToast('Fala com os primos para saberes o que precisam.');
+      return;
+    }
+    if (farmChickenQuest.grains >= 4) {
+      showToast('Já tens os quatro grãos. Leva-os aos primos!');
+      return;
+    }
+    const result = farmFx.openGrainShed(farmPlayer.x, farmPlayer.z);
+    if (result === 'too-far') {
+      showToast('Aproxima-te da porta da casinha para entrar.');
+      return;
+    }
+    farmGrainGame.returnPosition = { x: farmPlayer.x, z: farmPlayer.z, yaw: farmPlayer.yaw, pitch: farmPlayer.pitch };
+    beginFarmGrainShedOpening(result === 'opened');
+  }
+  function beginFarmGrainShedOpening(openedNow) {
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'grain-shed-opening';
+    farmCutscene.ready = false;
+    farmCutscene.revealTimer = 0;
+    farmCutscenePanel.hidden = true;
+    experience.classList.add('is-farm-cutscene');
+    const focus = farmFx.getGrainShedFocus();
+    tweenFarmCamera(farmShotPosition(focus, 4.2, 0.55), focus, 0.72, () => {
+      farmCutscene.revealTimer = openedNow ? 1.05 : 0.16;
+    });
+  }
+  function beginFarmGrainShedEntry() {
+    farmCutscene.phase = 'grain-shed-entering';
+    const view = farmFx.getGrainShedInteriorView();
+    tweenFarmCamera(view.position, view.target, 0.95, () => {
+      const direction = view.target.clone().sub(view.position).normalize();
+      farmPlayer.x = view.position.x;
+      farmPlayer.z = view.position.z;
+      farmPlayer.yaw = Math.atan2(direction.x, -direction.z);
+      farmPlayer.pitch = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1));
+      beginFarmGrainSnakeWarning();
+    });
+  }
+  function beginFarmGrainSnakeWarning() {
+    farmPlayer.active = false;
+    farmCutscene.active = true;
+    farmCutscene.phase = 'grain-snake-warning';
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = false;
+    experience.classList.add('is-farm-cutscene');
+    farmCutsceneSpeaker.textContent = 'Laura';
+    farmCutsceneLine.textContent = 'Oh não, uma cascavel está a guardar os grãos! É melhor ter cuidado a pegar os grãos.';
+    farmCutsceneForm.hidden = true;
+    farmCutsceneNext.hidden = false;
+    farmCutsceneNext.disabled = true;
+    farmCutsceneNext.innerHTML = 'Continuar <span aria-hidden="true">↵</span>';
+    const focus = farmFx.getGrainShedSnakeFocus();
+    tweenFarmCamera(farmShotPosition(focus, 2.45, 0.18), focus, 0.68, () => {
+      farmCutscene.ready = true;
+      farmCutsceneNext.disabled = false;
+      farmCutsceneNext.focus();
+    });
+  }
+  function startFarmGrainMinigame() {
+    farmCutscene.active = false;
+    farmCutscene.phase = 'idle';
+    farmCutscene.ready = false;
+    farmCutscene.cameraTween = null;
+    farmCutscenePanel.hidden = true;
+    experience.classList.remove('is-farm-cutscene');
+    experience.classList.add('is-farm-grain-game');
+    farmGrainGameOverlay.hidden = false;
+    farmGrainGame.active = true;
+    farmGrainGame.phase = 'playing';
+    farmGrainGame.grains = farmChickenQuest.grains;
+    farmGrainGame.elapsed = 0;
+    farmGrainGame.marker = 0.02;
+    farmGrainGame.direction = 1;
+    farmGrainGame.safeStart = 0.12 + Math.random() * 0.64;
+    farmGrainGame.wakeTimer = 0;
+    farmPlayer.active = true;
+    renderFarmGrainGame('A cascavel está na mesa. Pressiona Espaço quando o marcador passar pela faixa calma.');
+    farmGrainGameTakeButton.focus();
+  }
+  function renderFarmGrainGame(message) {
+    farmGrainGameCount.textContent = `${farmGrainGame.grains} / 4 grãos`;
+    farmGrainGameSafeZone.style.left = `${farmGrainGame.safeStart * 100}%`;
+    farmGrainGameNeedle.style.left = `${farmGrainGame.marker * 100}%`;
+    farmGrainGameGrainSlots.forEach((slot, index) => slot.classList.toggle('is-collected', index < farmGrainGame.grains));
+    farmGrainGameSnake.textContent = farmGrainGame.phase === 'waking' ? '🐍 A cascavel acordou!' : '🐍 Cascavel a dormir';
+    farmGrainGameOverlay.classList.toggle('is-snake-awake', farmGrainGame.phase === 'waking');
+    farmGrainGameTakeButton.disabled = farmGrainGame.phase !== 'playing';
+    farmGrainGameTakeButton.hidden = farmGrainGame.phase === 'success';
+    farmGrainGameExitButton.hidden = farmGrainGame.phase !== 'success';
+    farmGrainGameStatus.textContent = message;
+  }
+  function takeFarmGrain() {
+    if (!farmGrainGame.active || farmGrainGame.phase !== 'playing') return;
+    const safeEnd = farmGrainGame.safeStart + 0.2;
+    if (farmGrainGame.marker >= farmGrainGame.safeStart && farmGrainGame.marker <= safeEnd) {
+      farmGrainGame.grains++;
+      farmChickenQuest.grains = farmGrainGame.grains;
+      if (farmGrainGame.grains >= 4) {
+        farmGrainGame.phase = 'success';
+        renderFarmGrainGame('Conseguiste os quatro grãos sem acordar a cascavel. Sai da casinha e leva-os aos primos!');
+        farmGrainGameExitButton.focus();
+      } else {
+        farmGrainGame.safeStart = 0.12 + Math.random() * 0.64;
+        renderFarmGrainGame(`A cascavel continua dormindo. Tens ${farmGrainGame.grains} de 4 grãos; pega o próximo!`);
+      }
+      return;
+    }
+    farmGrainGame.phase = 'waking';
+    farmGrainGame.wakeTimer = 1.45;
+    renderFarmGrainGame('A cascavel se mexeu! Fica quietinha enquanto ela volta a dormir.');
+  }
+  function updateFarmGrainGame(delta) {
+    if (!farmGrainGame.active) return;
+    farmGrainGame.elapsed += delta;
+    if (farmGrainGame.phase === 'playing' || farmGrainGame.phase === 'waking') {
+      farmGrainGame.marker += farmGrainGame.direction * delta * 0.76;
+      if (farmGrainGame.marker >= 0.98) { farmGrainGame.marker = 0.98; farmGrainGame.direction = -1; }
+      if (farmGrainGame.marker <= 0.02) { farmGrainGame.marker = 0.02; farmGrainGame.direction = 1; }
+      farmGrainGameNeedle.style.left = `${farmGrainGame.marker * 100}%`;
+    }
+    if (farmGrainGame.phase === 'waking') {
+      farmGrainGame.wakeTimer -= delta;
+      if (farmGrainGame.wakeTimer <= 0) {
+        farmGrainGame.phase = 'playing';
+        renderFarmGrainGame(`A cascavel voltou a dormir. Já tens ${farmGrainGame.grains} de 4 grãos; tenta outra vez!`);
+      }
+    }
+  }
+  function leaveFarmGrainShed() {
+    if (!farmGrainGame.active || farmGrainGame.phase !== 'success') return;
+    farmGrainGame.active = false;
+    farmGrainGameOverlay.hidden = true;
+    experience.classList.remove('is-farm-grain-game');
+    farmCutscene.active = true;
+    farmCutscene.phase = 'grain-shed-exit';
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = true;
+    experience.classList.add('is-farm-cutscene');
+    const returnPosition = farmGrainGame.returnPosition;
+    if (returnPosition) {
+      farmPlayer.x = returnPosition.x;
+      farmPlayer.z = returnPosition.z;
+      farmPlayer.yaw = returnPosition.yaw;
+      farmPlayer.pitch = returnPosition.pitch;
+    }
+    returnFarmCameraToPlayer(() => {
+      farmCutscene.active = false;
+      farmCutscene.phase = 'idle';
+      farmCutscene.ready = false;
+      farmCutscene.cameraTween = null;
+      experience.classList.remove('is-farm-cutscene');
+      farmPlayer.active = true;
+      updateFarmMovement(0);
+      showToast('Os quatro grãos estão contigo. Leva-os aos primos!');
+    });
+  }
+  const farmMusicQuestions = [
+    { instrument: 'Guitarra', performer: 'Arlindo', prompt: 'Que acorde aparece neste diagrama?', answer: 'Sol (G)', choices: ['Sol (G)', 'Dó (C)', 'Ré (D)'], image: () => guitarChordDiagram('SOL (G)', [3, 2, 0, 0, 0, 3]) },
+    { instrument: 'Guitarra', performer: 'Arlindo', prompt: 'E neste diagrama, que acorde de guitarra está desenhado?', answer: 'Dó (C)', choices: ['Mi menor (Em)', 'Dó (C)', 'Lá menor (Am)'], image: () => guitarChordDiagram('DÓ (C)', ['x', 3, 2, 0, 1, 0]) },
+    { instrument: 'Trompete', performer: 'Helena', prompt: 'No trompete em Si♭, que nota é tocada com as três válvulas abertas?', answer: 'Sol (G)', choices: ['Fá (F) · válvula 1', 'Sol (G) · abertas', 'Ré (D) · válvulas 1 e 3'], image: () => trumpetValveDiagram('SOL (G)', []) },
+    { instrument: 'Trompete', performer: 'Helena', prompt: 'Qual combinação de válvulas toca Fá (F) no trompete em Si♭?', answer: 'Válvula 1', choices: ['Válvula 1', 'Válvulas 1 e 2', 'Válvula 2'], image: () => trumpetValveDiagram('FÁ (F)', [1]) }
+  ];
+  const farmMusicCorrectChoice = [0, 1, 1, 0];
+  function guitarChordDiagram(name, frets) {
+    const stringXs = [54, 86, 118, 150, 182, 214], fretYs = [62, 92, 122, 152, 182];
+    const strings = stringXs.map((x, i) => `<line x1="${x}" y1="62" x2="${x}" y2="182" stroke="#1c1c1c" stroke-width="${i === 0 || i === 5 ? 2.4 : 1.7}"/>`).join('');
+    const fretsSvg = fretYs.map((y, i) => `<line x1="54" y1="${y}" x2="214" y2="${y}" stroke="#444" stroke-width="${i === 0 ? 5 : 2}"/>`).join('');
+    const notes = ['E', 'A', 'D', 'G', 'B', 'e'].map((note, i) => `<text x="${stringXs[i]}" y="48" text-anchor="middle" font-size="13" font-weight="700" fill="#d23838">${note}</text>`).join('');
+    const dots = frets.map((fret, i) => {
+      if (fret === 'x') return `<text x="${stringXs[i]}" y="60" text-anchor="middle" font-size="18" font-weight="700" fill="#d23838">×</text>`;
+      if (fret === 0) return `<circle cx="${stringXs[i]}" cy="42" r="5" fill="none" stroke="#1d55d4" stroke-width="2.5"/>`;
+      return `<circle cx="${stringXs[i]}" cy="${62 + (fret - 0.5) * 30}" r="10" fill="#e43f48" stroke="#fff" stroke-width="1.5"/><text x="${stringXs[i]}" y="${66 + (fret - 0.5) * 30}" text-anchor="middle" font-size="11" font-weight="700" fill="white">${fret}</text>`;
+    }).join('');
+    return `<svg viewBox="0 0 268 218" xmlns="http://www.w3.org/2000/svg" aria-label="Diagrama de acorde de guitarra"><rect width="268" height="218" fill="#fffdf6"/><text x="134" y="24" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="800" fill="#111">GUITARRA</text>${notes}${strings}${fretsSvg}${dots}<text x="134" y="208" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" fill="#57534b">cordas da guitarra · casas 1 a 4</text></svg>`;
+  }
+  function trumpetValveDiagram(note, pressed) {
+    const valves = [1, 2, 3].map((number, index) => {
+      const x = 89 + index * 42, isPressed = pressed.includes(number);
+      return `<rect x="${x}" y="92" width="26" height="58" rx="8" fill="${isPressed ? '#16804a' : '#d9c99c'}" stroke="#635331" stroke-width="2"/><rect x="${x - 3}" y="${isPressed ? 82 : 75}" width="32" height="13" rx="5" fill="${isPressed ? '#16804a' : '#d8b15c'}" stroke="#635331" stroke-width="2"/><text x="${x + 13}" y="172" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" font-weight="700" fill="#30271b">${number}</text>`;
+    }).join('');
+    return `<svg viewBox="0 0 268 218" xmlns="http://www.w3.org/2000/svg" aria-label="Diagrama de válvulas de trompete"><rect width="268" height="218" fill="#fffdf6"/><text x="134" y="27" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="800" fill="#111">TROMPETE</text><path d="M43 69h28l18 13h99l23-18v45l-23-18H89L71 104H43z" fill="#d9ad36" stroke="#795d1c" stroke-width="3" stroke-linejoin="round"/><circle cx="43" cy="86" r="18" fill="#e5c25b" stroke="#795d1c" stroke-width="3"/>${valves}<text x="134" y="201" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" fill="#57534b">válvulas pressionadas a verde</text></svg>`;
+  }
+  function beginFarmMusicQuiz() {
+    farmCutscene.active = false;
+    farmCutscene.phase = 'idle';
+    farmCutscene.ready = false;
+    farmCutscene.cameraTween = null;
+    farmCutscenePanel.hidden = true;
+    experience.classList.remove('is-farm-cutscene');
+    farmMusicQuiz.active = true;
+    farmMusicQuiz.index = 0;
+    farmMusicQuiz.answered = false;
+    farmMusicQuizOverlay.hidden = false;
+    experience.classList.add('is-farm-music-quiz');
+    renderFarmMusicQuestion();
+  }
+  function renderFarmMusicQuestion() {
+    const question = farmMusicQuestions[farmMusicQuiz.index];
+    farmMusicQuizProgress.textContent = `Desafio musical · pergunta ${farmMusicQuiz.index + 1} de ${farmMusicQuestions.length} · ${question.instrument}`;
+    farmMusicQuizTitle.textContent = `Pergunta de ${question.instrument.toLowerCase()}`;
+    farmMusicQuizSpeaker.textContent = question.performer;
+    farmMusicQuizPrompt.textContent = question.prompt;
+    farmMusicQuizVisual.innerHTML = question.image();
+    farmMusicQuizChoices.replaceChildren();
+    farmMusicQuizFeedback.textContent = '';
+    farmMusicQuiz.answered = false;
+    farmMusicQuizNext.hidden = true;
+    question.choices.forEach((answer, choiceIndex) => {
+      const choice = document.createElement('button');
+      choice.type = 'button';
+      choice.className = 'farm-quiz-choice';
+      choice.textContent = answer;
+      choice.addEventListener('click', () => {
+        if (farmMusicQuiz.answered) return;
+        if (choiceIndex !== farmMusicCorrectChoice[farmMusicQuiz.index]) {
+          farmMusicQuizFeedback.textContent = 'Ainda não — tenta outra opção. Podes tentar quantas vezes quiseres.';
+          return;
+        }
+        farmMusicQuiz.answered = true;
+        farmMusicQuizFeedback.textContent = 'Isso mesmo! Acertaste.';
+        for (const button of farmMusicQuizChoices.querySelectorAll('button')) button.disabled = true;
+        choice.classList.add('is-correct');
+        farmMusicQuizNext.hidden = false;
+        farmMusicQuizNext.focus();
+      });
+      farmMusicQuizChoices.append(choice);
+    });
+    farmMusicQuizChoices.querySelector('button')?.focus();
+  }
+  function beginFarmMusicRewardCutscene() {
+    farmMusicQuiz.active = false;
+    farmMusicQuiz.completed = true;
+    farmMusicQuizOverlay.hidden = true;
+    experience.classList.remove('is-farm-music-quiz');
+    farmCutscene.active = true;
+    farmCutscene.phase = 'music-reward-dialogue';
+    farmCutscene.lineIndex = 0;
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = false;
+    experience.classList.add('is-farm-cutscene');
+    farmFx.faceMusiciansTowardCamera(true);
+    const lines = [
+      { id: 'arlindo', speaker: 'Arlindo', line: 'Opaa, mandou bem demais!' },
+      { id: 'helena', speaker: 'Helena', line: 'Deve ter colado da minha versão maior, achei zoado!' },
+      { id: 'arlindo', speaker: 'Arlindo', line: 'Tem aqui uma vuvuzela pra ti, usa ela quando achar necessário!' }
+    ];
+    farmCutscene.rewardLines = lines;
+    showFarmCutsceneLine(lines[0]);
+  }
+  function finishFarmMusicReward() {
+    farmFx.faceMusiciansTowardCamera(false);
+    beginFarmRewardPickup('vuvuzela', () => {
+      if (addFarmInventoryItem('vuvuzela', 'Vuvuzela')) {
+        farmVuvuzelaOwned = true;
+        showToast('Ganhaste a vuvuzela. Toca no item para a equipar; depois usa F ou Tocar.');
+      }
+    });
+  }
+  farmMusicQuizNext.addEventListener('click', () => {
+    if (!farmMusicQuiz.active || !farmMusicQuiz.answered) return;
+    farmMusicQuiz.index++;
+    if (farmMusicQuiz.index >= farmMusicQuestions.length) beginFarmMusicRewardCutscene();
+    else renderFarmMusicQuestion();
+  });
+  farmGrainGameTakeButton.addEventListener('click', takeFarmGrain);
+  farmGrainGameExitButton.addEventListener('click', leaveFarmGrainShed);
+  function playFarmVuvuzela() {
+    if (!farmVuvuzelaOwned || !farmVuvuzelaEquipped || activeOutsideLocation !== 'fazenda' || locationMapOpen || farmCutscene.active || farmTicTacToe.active || farmMusicQuiz.active || farmGrainGame.active || farmRace.active || farmSplash.active) return;
+    startAudioOnce();
+    if (audioContext) {
+      if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+      const start = audioContext.currentTime + 0.015;
+      const oscillator = audioContext.createOscillator();
+      const sub = audioContext.createOscillator();
+      const filter = audioContext.createBiquadFilter();
+      const gain = audioContext.createGain();
+      oscillator.type = 'sawtooth';
+      oscillator.frequency.setValueAtTime(228, start);
+      oscillator.frequency.linearRampToValueAtTime(217, start + 0.92);
+      sub.type = 'square'; sub.frequency.setValueAtTime(114, start);
+      filter.type = 'lowpass'; filter.frequency.setValueAtTime(740, start); filter.Q.setValueAtTime(1.2, start);
+      oscillator.connect(filter); sub.connect(filter); filter.connect(gain); gain.connect(audioContext.destination);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.16, start + 0.04);
+      gain.gain.setValueAtTime(0.14, start + 0.72);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.02);
+      oscillator.start(start); sub.start(start);
+      oscillator.stop(start + 1.04); sub.stop(start + 1.04);
+    }
+    if (!farmRace.completed) beginFarmRaceCall();
+    else showToast('Já conquistaste o título Melhor Cowboy da Quinta!');
+  }
+  farmVuvuzelaUseButton.addEventListener('click', playFarmVuvuzela);
+  function beginFarmRaceCall() {
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmRace.active = true;
+    farmRace.phase = 'call';
+    farmRace.selectedAnimal = null;
+    farmRace.runners = [];
+    farmCutscene.active = true;
+    farmCutscene.phase = 'race-call';
+    farmCutscene.ready = false;
+    farmCutscene.revealTimer = 0;
+    farmCutscenePanel.hidden = true;
+    experience.classList.remove('is-farm-race');
+    experience.classList.add('is-farm-cutscene');
+    farmFx.faceChickenCousinsTowardPlayer(farmPlayer.x, farmPlayer.z);
+    const focus = farmFx.getCutsceneFocus('chicken-cousins');
+    tweenFarmCamera(farmShotPosition(focus, 8.5, 1.1), focus, 0.8, () => { farmCutscene.revealTimer = 0.85; });
+  }
+  function resetFarmRacePanel() {
+    farmRaceSelection.hidden = false;
+    farmRaceCountdown.hidden = true;
+    farmRaceLanes.hidden = true;
+    farmRaceShout.hidden = true;
+    farmRaceSpectators.hidden = true;
+    farmRaceRunButton.hidden = true;
+    farmRaceResult.hidden = true;
+    farmRaceCloseButton.hidden = true;
+    farmRaceStartButton.disabled = !farmRace.selectedAnimal;
+    farmRaceChoiceButtons.forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.farmRaceChoice === farmRace.selectedAnimal));
+    });
+  }
+  function openFarmRaceSelection() {
+    farmRace.phase = 'selection';
+    farmRaceOverlay.classList.remove('is-3d-race');
+    farmRaceOverlay.hidden = false;
+    farmRaceStatus.textContent = 'Escolhe o animal que vai correr contigo desde o lado direito da ponte até à casa em frente ao galinheiro.';
+    farmRaceShout.textContent = '';
+    resetFarmRacePanel();
+    farmRaceChoiceButtons[0]?.focus();
+  }
+  farmRaceChoiceButtons.forEach((button) => button.addEventListener('click', () => {
+    if (!farmRace.active || farmRace.phase !== 'selection') return;
+    farmRace.selectedAnimal = button.dataset.farmRaceChoice;
+    farmRaceStartButton.disabled = false;
+    farmRaceChoiceButtons.forEach((choice) => choice.setAttribute('aria-pressed', String(choice === button)));
+    farmRaceStatus.textContent = 'Boa escolha! O teu corredor está pronto para correr contigo até à casa.';
+  }));
+  function buildFarmRaceRunners() {
+    const chosen = farmRaceAnimals.find((animal) => animal.id === farmRace.selectedAnimal);
+    const remaining = farmRaceAnimals.filter((animal) => animal !== chosen).sort(() => Math.random() - 0.5);
+    farmRace.runners = [{ driver: 'Laura', driverId: 'laura', animal: chosen, player: true, progress: 0, speed: 0.071 + chosen.pace * 0.004 }];
+    farmRaceDrivers.forEach((driver, index) => {
+      farmRace.runners.push({
+        driver: driver.name, driverId: driver.id, animal: remaining[index], player: false, progress: 0,
+        speed: 0.071 + Math.random() * 0.013 + remaining[index].pace * 0.004
+      });
+    });
+    const scene = farmFx.startFarmRaceScene(farmPlayer.x, farmPlayer.z, farmRace.runners, farmBrazilFlagOwned);
+    const view = scene?.camera;
+    if (view) {
+      camera.position.copy(view.position);
+      camera.lookAt(view.target);
+      controls.target.copy(view.target);
+    }
+    farmFx.setMusicianNameTagsVisible(false);
+  }
+  function startFarmRace() {
+    if (!farmRace.active || farmRace.phase !== 'selection' || !farmRace.selectedAnimal) return;
+    buildFarmRaceRunners();
+    farmRaceOverlay.classList.add('is-3d-race');
+    farmRaceSelection.hidden = true;
+    farmRaceCountdown.hidden = false;
+    farmRaceLanes.hidden = true;
+    farmRaceSpectators.hidden = true;
+    farmRaceStatus.textContent = 'Helena vai dar o sinal de partida!';
+    farmRaceCountdownNumber.textContent = '5';
+    farmRace.elapsed = 0;
+    farmRace.countdown = 0;
+    farmRace.pace = 0;
+    farmRace.lastBoostAt = -Infinity;
+    farmRace.nextShoutAt = 3.2;
+    farmRace.shoutIndex = 0;
+    farmRace.phase = 'countdown';
+    startAudioOnce();
+    playFarmInstrumentPhrase('helena');
+  }
+  farmRaceStartButton.addEventListener('click', startFarmRace);
+  farmRaceCancelButton.addEventListener('click', () => closeFarmRace(true));
+  farmRaceRunButton.addEventListener('click', boostFarmRace);
+  function boostFarmRace() {
+    if (!farmRace.active || farmRace.phase !== 'running' || farmRace.elapsed - farmRace.lastBoostAt < 0.15) return;
+    farmRace.lastBoostAt = farmRace.elapsed;
+    farmRace.pace = Math.min(1, farmRace.pace + 0.34);
+    farmRaceStatus.textContent = 'A Laura e o seu corredor aceleram!';
+  }
+  function finishFarmRace(winner) {
+    farmRace.phase = 'result';
+    farmRaceOverlay.classList.remove('is-3d-race');
+    farmRace.completed = Boolean(winner?.player);
+    farmRaceRunButton.hidden = true;
+    farmRaceCountdown.hidden = true;
+    farmRaceShout.hidden = true;
+    farmRaceResult.hidden = false;
+    farmRaceCloseButton.hidden = false;
+    if (winner?.player) {
+      farmRaceResultTitle.textContent = 'Melhor Cowboy da Quinta';
+      farmRaceResultLine.textContent = 'Ganhaste a corrida e conquistaste o prémio!';
+      farmRaceStatus.textContent = 'A família celebra a campeã da quinta!';
+    } else {
+      farmRaceResultTitle.textContent = `${winner?.driver || 'Um dos primos'} venceu a corrida`;
+      farmRaceResultLine.textContent = 'Quase! Toca em Correr ou carrega várias vezes na tecla Espaço para ganhar velocidade.';
+      farmRaceStatus.textContent = 'A próxima corrida pode ser tua.';
+    }
+    farmRaceCloseButton.focus();
+  }
+  function updateFarmRace(delta) {
+    if (!farmRace.active) return;
+    const playerRunner = farmRace.runners.find((runner) => runner.player);
+    const progress = playerRunner?.progress || 0;
+    farmFx.updateFarmRaceScene(clock.elapsedTime, delta, farmRace.runners, farmRace.phase === 'running');
+    const view = farmFx.getFarmRaceCamera(progress);
+    const pose = farmFx.getFarmRacePose(progress);
+    if (pose) {
+      farmPlayer.x = pose.position.x;
+      farmPlayer.z = pose.position.z;
+      farmPlayer.yaw = pose.yaw;
+      farmPlayer.pitch = 0;
+    }
+    if (view) {
+      camera.position.copy(view.position);
+      camera.lookAt(view.target);
+      controls.target.copy(view.target);
+    }
+    if (farmRace.phase === 'countdown') {
+      farmRace.countdown += delta;
+      const number = Math.max(1, 5 - Math.floor(farmRace.countdown));
+      farmRaceCountdownNumber.textContent = String(number);
+      if (farmRace.countdown >= 5) {
+        farmRace.phase = 'running';
+        farmRace.elapsed = 0;
+        farmRaceCountdown.hidden = true;
+        farmRaceRunButton.hidden = false;
+        farmRaceSpectators.hidden = true;
+        farmRaceStatus.textContent = 'Já! Carrega em Espaço ou toca em Correr para acelerar!';
+        farmRaceShout.hidden = false;
+      }
+      return;
+    }
+    if (farmRace.phase !== 'running') return;
+    farmRace.elapsed += delta;
+    farmRace.pace = Math.max(0, farmRace.pace - delta * 0.82);
+    let winner = null;
+    for (const runner of farmRace.runners) {
+      const speed = runner.player
+        ? runner.speed + farmRace.pace * 0.035
+        : runner.speed;
+      runner.progress = Math.min(1, runner.progress + speed * delta);
+      if (!winner && runner.progress >= 1) winner = runner;
+    }
+    farmFx.updateFarmRaceScene(clock.elapsedTime, delta, farmRace.runners, true);
+    const updatedProgress = playerRunner?.progress || 0;
+    const updatedView = farmFx.getFarmRaceCamera(updatedProgress);
+    const updatedPose = farmFx.getFarmRacePose(updatedProgress);
+    if (updatedPose) {
+      farmPlayer.x = updatedPose.position.x;
+      farmPlayer.z = updatedPose.position.z;
+      farmPlayer.yaw = updatedPose.yaw;
+    }
+    if (updatedView) {
+      camera.position.copy(updatedView.position);
+      camera.lookAt(updatedView.target);
+      controls.target.copy(updatedView.target);
+    }
+    if (farmRace.elapsed >= farmRace.nextShoutAt) {
+      const lines = [
+        'Arlindo: Vai minha parceira das caminhadas!', 'Helena: Vai perder hein',
+        'Jair: Corre, Laura, tu consegues!', 'Beatriz: Vai com tudo, prima!', 'Fabrício: Estamos na torcida!'
+      ];
+      farmRaceShout.textContent = lines[farmRace.shoutIndex % lines.length];
+      farmRace.shoutIndex++;
+      farmRace.nextShoutAt = farmRace.elapsed + 3.1 + Math.random() * 1.5;
+    }
+    if (winner) finishFarmRace(winner);
+  }
+  farmRaceCloseButton.addEventListener('click', () => closeFarmRace(false));
+  function closeFarmRace(cancelled = false) {
+    if (!farmRace.active) return;
+    if (cancelled && farmRace.phase !== 'selection') return;
+    farmRaceOverlay.hidden = true;
+    farmRaceOverlay.classList.remove('is-3d-race');
+    farmRace.phase = cancelled ? 'idle' : 'returning';
+    farmCutscene.active = true;
+    farmCutscene.phase = 'race-exit';
+    farmCutscene.ready = false;
+    farmCutscenePanel.hidden = true;
+    experience.classList.remove('is-farm-race');
+    experience.classList.add('is-farm-cutscene');
+    if (!cancelled) {
+      const playerRunner = farmRace.runners.find((runner) => runner.player);
+      const pose = farmFx.getFarmRacePose(playerRunner?.progress || 0);
+      if (pose) {
+        farmPlayer.x = pose.position.x;
+        farmPlayer.z = pose.position.z;
+        farmPlayer.yaw = pose.yaw;
+        farmPlayer.pitch = 0;
+      }
+    }
+    farmFx.endFarmRaceScene();
+    returnFarmCameraToPlayer(() => {
+      farmCutscene.active = false;
+      farmCutscene.phase = 'idle';
+      farmCutscene.ready = false;
+      farmCutscene.cameraTween = null;
+      farmRace.active = false;
+      experience.classList.remove('is-farm-cutscene');
+      farmFx.setMusicianNameTagsVisible(true);
+      farmPlayer.active = true;
+      farmPlayer.lookPointer = null;
+      updateFarmMovement(0);
+      if (cancelled) return;
+      if (farmRace.completed && !farmRace.trophyClaimed) {
+        farmRace.trophyClaimed = true;
+        beginFarmRewardPickup('race-trophy', () => {
+          farmRaceTrophyOwned = addFarmInventoryItem('race-trophy', 'Troféu Melhor Cowboy');
+        });
+      } else if (farmRace.completed) showToast('Já tens o troféu Melhor Cowboy da Quinta no inventário!');
+      else showToast('Toca na vuvuzela para tentares outra corrida.');
+    });
+  }
+  function advanceFarmCutscene() {
+    if (!farmCutscene.active || !farmCutscene.ready) return;
+    if (farmCutscene.phase === 'cousins-dialogue') {
+      farmCutscene.lineIndex++;
+      if (farmCutscene.lineIndex < farmCousinDialogue.length) {
+        showFarmCutsceneLine(farmCousinDialogue[farmCutscene.lineIndex]);
+      } else {
+        askFarmMusicianNames();
+      }
+      return;
+    }
+    if (farmCutscene.phase === 'musician-question-dialogue') {
+      showFarmMusicianAnswer();
+      return;
+    }
+    if (farmCutscene.phase === 'music-quiz-intro') {
+      farmCutscene.lineIndex++;
+      if (farmCutscene.lineIndex < farmMusicQuizIntroDialogue.length) {
+        showFarmCutsceneLine(farmMusicQuizIntroDialogue[farmCutscene.lineIndex]);
+      } else {
+        beginFarmMusicQuiz();
+      }
+      return;
+    }
+    if (farmCutscene.phase === 'chicken-quest-dialogue') {
+      farmCutscene.lineIndex++;
+      if (farmCutscene.lineIndex < farmChickenQuestDialogue.length) {
+        showFarmCutsceneLine(farmChickenQuestDialogue[farmCutscene.lineIndex]);
+      } else {
+        farmChickenQuest.accepted = true;
+        finishFarmChickenCutscene(() => showToast('A casinha está ao lado do galinheiro. Vai buscar quatro grãos para os pintinhos.'));
+      }
+      return;
+    }
+    if (farmCutscene.phase === 'chicken-thanks-dialogue') {
+      farmCutscene.lineIndex++;
+      if (farmCutscene.lineIndex < farmChickenThanksDialogue.length) showFarmCutsceneLine(farmChickenThanksDialogue[farmCutscene.lineIndex]);
+      else finishFarmChickenCutscene(() => showToast('Os pintinhos já têm comida. Obrigado pela ajuda!'));
+      return;
+    }
+    if (farmCutscene.phase === 'piglet-quest-dialogue') {
+      farmPigletQuest.accepted = true;
+      farmFx.beginLostPigletSearch();
+      finishFarmChickenCutscene(() => showToast('Dois filhotes estão espalhados pela fazenda. Apanha-os e leva-os de volta à Rosinha.'));
+      return;
+    }
+    if (farmCutscene.phase === 'piglet-thanks-dialogue') {
+      finishFarmRosinhaReward();
+      return;
+    }
+    if (farmCutscene.phase === 'grain-snake-warning') {
+      startFarmGrainMinigame();
+      return;
+    }
+    if (farmCutscene.phase === 'beethoven-laura') {
+      farmFx.startBeethovenWolf();
+      farmCutscene.phase = 'beethoven-wolf-approach';
+      farmCutscenePanel.hidden = true;
+      farmCutscene.revealTimer = 1.15;
+      return;
+    }
+    if (farmCutscene.phase === 'beethoven-rawr') {
+      farmFx.scareWolfAway();
+      farmCutscene.phase = 'beethoven-wolf-retreat';
+      farmCutsceneSpeaker.textContent = 'Lobo';
+      farmCutsceneLine.textContent = 'VISH VOU ME METER COM O BICHO NÃO TOU FORA';
+      farmCutsceneNext.hidden = true;
+      farmCutscenePanel.hidden = false;
+      farmCutscene.revealTimer = 1.7;
+      return;
+    }
+    if (farmCutscene.phase === 'maju-key') {
+      if (farmCutscene.lineIndex === 0) {
+        farmCutscene.lineIndex = 1;
+        farmCutscene.ready = false;
+        showFarmMajuLine('Toma, esta chave abre o galinheiro!');
+      } else finishFarmMajuKeyCutscene();
+      return;
+    }
+    if (farmCutscene.phase === 'music-reward-dialogue') {
+      farmCutscene.lineIndex++;
+      if (farmCutscene.lineIndex < farmCutscene.rewardLines.length) showFarmCutsceneLine(farmCutscene.rewardLines[farmCutscene.lineIndex]);
+      else finishFarmMusicReward();
+      return;
+    }
+    if (farmCutscene.phase === 'cassava-guardians-dialogue') {
+      farmCutscene.lineIndex++;
+      if (farmCutscene.lineIndex < farmCassavaGuardiansDialogue.length) {
+        showFarmCutsceneLine(farmCassavaGuardiansDialogue[farmCutscene.lineIndex]);
+      } else {
+        farmCutscene.active = false;
+        farmCutscene.phase = 'idle';
+        farmCutscene.ready = false;
+        farmCutscene.cameraTween = null;
+        farmCutscenePanel.hidden = true;
+        experience.classList.remove('is-farm-cutscene');
+        farmFx.faceGuardiansTowardCamera(false);
+        farmPlayer.active = true;
+        updateFarmMovement(0);
+        startFarmCassavaGame();
+      }
+      return;
+    }
+    if (farmCutscene.phase === 'success-dialogue') {
+      farmCutscene.lineIndex++;
+      if (farmCutscene.lineIndex < farmSuccessDialogue.length) {
+        showFarmCutsceneLine(farmSuccessDialogue[farmCutscene.lineIndex]);
+      } else {
+        beginChickenCoopReveal();
+      }
+    }
+  }
+  farmCutsceneNext.addEventListener('click', advanceFarmCutscene);
+  farmCutsceneForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!farmCutscene.active || farmCutscene.phase !== 'musician-question' || !farmCutscene.ready) return;
+    const answer = farmCutsceneInput.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const names = answer.replace(/[^a-z+]+/g, ' ').split(/[\s+]+/).filter((word) => word && word !== 'e');
+    const correct = names.length === 2 && names.includes('arlindo') && names.includes('helena');
+    if (!correct) {
+      farmCutsceneFeedback.textContent = 'Ainda não! Tenta outra vez: escreve os dois nomes em qualquer ordem.';
+      farmCutsceneInput.select();
+      return;
+    }
+    farmCutsceneFeedback.textContent = '';
+    showFarmSuccessDialogue();
+  });
+  function updateFarmCutscene(delta) {
+    if (!farmCutscene.active) return;
+    const tween = farmCutscene.cameraTween;
+    if (tween) {
+      tween.elapsed += delta;
+      const progress = THREE.MathUtils.clamp(tween.elapsed / tween.duration, 0, 1);
+      const eased = progress * progress * (3 - 2 * progress);
+      camera.position.lerpVectors(tween.fromPosition, tween.toPosition, eased);
+      const target = new THREE.Vector3().lerpVectors(tween.fromTarget, tween.toTarget, eased);
+      camera.lookAt(target);
+      controls.target.copy(target);
+      if (progress >= 1) {
+        farmCutscene.cameraTween = null;
+        tween.onComplete?.();
+      }
+      return;
+    }
+    if (farmCutscene.phase === 'beethoven-hatch-shake') {
+      farmCutscene.revealTimer -= delta;
+      if (farmCutscene.revealTimer <= 0) {
+        farmFx.peekBeethoven();
+        farmCutscene.phase = 'beethoven-hatch-peek';
+        farmCutscene.revealTimer = 1.15;
+      }
+      return;
+    }
+    if (farmCutscene.phase === 'beethoven-hatch-peek') {
+      farmCutscene.revealTimer -= delta;
+      if (farmCutscene.revealTimer <= 0) {
+        farmFx.jumpBeethoven();
+        farmCutscene.phase = 'beethoven-hatch-jump';
+        const focus = new THREE.Vector3(61.5, 1, -59.3);
+        tweenFarmCamera(farmBeethovenShot(focus), focus, 0.42, () => { farmCutscene.revealTimer = 1.05; });
+      }
+      return;
+    }
+    if (farmCutscene.phase === 'beethoven-hatch-jump') {
+      farmCutscene.revealTimer -= delta;
+      if (farmCutscene.revealTimer <= 0) {
+        farmFx.landBeethoven();
+        showBeethovenDialogue('beethoven-laura', 'Laura', 'Beethoven!! Olha onde ce foi se meter menino', new THREE.Vector3(61.5, 1.1, -59.3));
+      }
+      return;
+    }
+    if (farmCutscene.phase === 'beethoven-wolf-approach') {
+      farmCutscene.revealTimer -= delta;
+      if (farmCutscene.revealTimer <= 0) {
+        farmFx.protectWithBeethoven();
+        showBeethovenDialogue('beethoven-rawr', 'Beethoven', 'rawr', new THREE.Vector3(62, 1.1, -59.8));
+      }
+      return;
+    }
+    if (farmCutscene.phase === 'beethoven-wolf-retreat') {
+      farmCutscene.revealTimer -= delta;
+      if (farmCutscene.revealTimer <= 0) {
+        farmFx.finishBeethovenHatch();
+        farmBeethovenUnlocked = true;
+        farmCutscenePanel.hidden = true;
+        returnFarmCameraToPlayer(() => {
+          farmCutscene.active = false;
+          farmCutscene.phase = 'idle';
+          farmCutscene.cameraTween = null;
+          experience.classList.remove('is-farm-cutscene');
+          farmPlayer.active = true;
+          updateFarmMovement(0);
+          showToast('Beethoven nasceu e jÃ¡ passeia pela fazenda.');
+        });
+      }
+      return;
+    }
+    if (farmCutscene.phase === 'farm-farewell') {
+      farmCutscene.revealTimer -= delta;
+      if (farmCutscene.revealTimer <= 0) takeLauraBackToPortugal();
+      return;
+    }
+    if (farmCutscene.phase === 'chicken-reveal') {
+      farmCutscene.revealTimer -= delta;
+      if (farmCutscene.revealTimer <= 0) {
+        farmCutscene.phase = 'return';
+        const position = new THREE.Vector3(0, 1.62, -19);
+        const target = new THREE.Vector3(9, 1.62, -43);
+        tweenFarmCamera(position, target, 1.15, finishFarmIntroduction);
+      }
+      return;
+    }
+    if (farmCutscene.phase === 'grain-shed-opening') {
+      farmCutscene.revealTimer -= delta;
+      if (farmCutscene.revealTimer <= 0) beginFarmGrainShedEntry();
+      return;
+    }
+    if (farmCutscene.phase === 'farmhouse-opening') {
+      farmCutscene.revealTimer -= delta;
+      if (farmCutscene.revealTimer <= 0) beginFarmhouseInteriorEntry();
+      return;
+    }
+    if (farmCutscene.phase === 'race-call') {
+      farmCutscene.revealTimer -= delta;
+      if (farmCutscene.revealTimer <= 0) {
+        farmCutscene.active = false;
+        farmCutscene.phase = 'idle';
+        farmCutscene.ready = false;
+        farmCutscene.cameraTween = null;
+        experience.classList.remove('is-farm-cutscene');
+        experience.classList.add('is-farm-race');
+        openFarmRaceSelection();
+      }
+    }
+  }
+  const farmTicTacToeLines = [
+    [0, 1, 2], [3, 4, 5], [6, 7, 8],
+    [0, 3, 6], [1, 4, 7], [2, 5, 8],
+    [0, 4, 8], [2, 4, 6]
+  ];
+  function getFarmTicTacToeWin(board) {
+    return farmTicTacToeLines.find((line) => board[line[0]] && board[line[0]] === board[line[1]] && board[line[1]] === board[line[2]]) || null;
+  }
+  function renderFarmCassavaGame() {
+    for (let index = 0; index < farmCassavaCells.length; index++) {
+      const cell = farmCassavaCells[index];
+      const mark = farmTicTacToe.board[index];
+      cell.textContent = mark || '';
+      cell.disabled = farmTicTacToe.phase !== 'player-turn' || Boolean(mark);
+      cell.classList.toggle('is-x', mark === 'X');
+      cell.classList.toggle('is-o', mark === 'O');
+      cell.classList.toggle('is-winning-cell', farmTicTacToe.winningCells.includes(index));
+      cell.setAttribute('aria-label', `Casa ${index + 1}, ${mark ? `marca ${mark}` : 'vazia'}`);
+    }
+  }
+  function startFarmGameCameraTween(position, target, duration, onComplete = null) {
+    farmTicTacToe.cameraTween = {
+      fromPosition: camera.position.clone(),
+      fromTarget: controls.target.clone(),
+      toPosition: position.clone(),
+      toTarget: target.clone(),
+      duration, elapsed: 0, onComplete
+    };
+  }
+  function advanceFarmGameCameraTween(delta) {
+    const tween = farmTicTacToe.cameraTween;
+    if (!tween) return false;
+    tween.elapsed += delta;
+    const progress = THREE.MathUtils.clamp(tween.elapsed / tween.duration, 0, 1);
+    const eased = progress * progress * (3 - 2 * progress);
+    camera.position.lerpVectors(tween.fromPosition, tween.toPosition, eased);
+    const target = new THREE.Vector3().lerpVectors(tween.fromTarget, tween.toTarget, eased);
+    camera.lookAt(target);
+    controls.target.copy(target);
+    if (progress >= 1) {
+      farmTicTacToe.cameraTween = null;
+      tween.onComplete?.();
+    }
+    return true;
+  }
+  function finishFarmCassavaChallengeClose() {
+    const won = farmTicTacToe.returnWon;
+    const cassavaReady = farmTicTacToe.returnCassava;
+    farmTicTacToe.returnCassava = false;
+    farmTicTacToe.active = false;
+    farmTicTacToe.phase = 'idle';
+    farmTicTacToe.cameraTween = null;
+    farmTicTacToe.returnView = null;
+    farmCassavaOverlay.hidden = true;
+    experience.classList.remove('is-farm-game');
+    if (won && cassavaReady) {
+      beginFarmRewardPickup('cassava', () => {
+        addFarmInventoryItem('cassava', 'Mandioca');
+        showToast('Mandioca guardada. Seleciona o item e clica na Maju para lha dar.');
+      });
+    } else if (won) showToast('Ganhaste! A mandioca esta desbloqueada. Aproxima-te da plantacao para a colher.');
+    else showToast('Para colher mandioca, tens de ganhar o jogo do galo aos guardioes.');
+  }
+  function beginFarmCassavaGuardiansDialogue() {
+    hideFarmSubtitle();
+    farmPlayer.active = false;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+    farmCutscene.active = true;
+    farmCutscene.phase = 'cassava-guardians-dialogue';
+    farmCutscene.lineIndex = 0;
+    farmCutscene.ready = true;
+    farmCutscene.revealTimer = 0;
+    farmCutscenePanel.hidden = false;
+    experience.classList.add('is-farm-cutscene');
+    farmFx.faceGuardiansTowardCamera(true);
+    showFarmCutsceneLine(farmCassavaGuardiansDialogue[0]);
+  }
+  function startFarmCassavaGame() {
+    if (farmTicTacToe.active) return;
+    if (!farmCassavaGuardiansIntroduced) {
+      farmCassavaGuardiansIntroduced = true;
+      beginFarmCassavaGuardiansDialogue();
+      return;
+    }
+    const result = farmFx.startCassavaChallenge(farmPlayer.x, farmPlayer.z);
+    if (result === 'too-far') { showToast('Aproxima-te da plantação para desafiares Fabrício, Beatriz e Jair.'); return; }
+    if (result === 'already-harvested') { showToast('Já colheste mandioca. Leva-a até à Maju.'); return; }
+    farmTicTacToe.active = true;
+    farmTicTacToe.phase = 'drawing-grid';
+    farmTicTacToe.board = Array(9).fill(null);
+    farmTicTacToe.opponentTurn = 0;
+    farmTicTacToe.winningCells = [];
+    farmTicTacToe.returnView = { position: camera.position.clone(), target: controls.target.clone() };
+    farmTicTacToe.returnWon = false;
+    farmTicTacToe.returnCassava = false;
+    farmKeys.clear(); resetFarmStick(); farmPlayer.lookPointer = null;
+    farmCassavaStatus.textContent = 'Fabrício risca o tabuleiro na terra com um pau. Vais jogar primeiro com X.';
+    farmCassavaRetry.hidden = true;
+    farmCassavaClose.hidden = true;
+    farmCassavaOverlay.hidden = false;
+    experience.classList.add('is-farm-game');
+    renderFarmCassavaGame();
+    const focus = farmFx.getCassavaBoardFocus();
+    startFarmGameCameraTween(focus.clone().add(new THREE.Vector3(0, 5.5, 7.3)), focus, 0.9);
+  }
+  function finishFarmCassavaGame(outcome, winningCells = []) {
+    farmTicTacToe.phase = outcome;
+    farmTicTacToe.winningCells = winningCells;
+    if (outcome === 'won') {
+      farmFx.unlockCassavaChallenge();
+      const harvested = farmFx.harvestCassava(farmPlayer.x, farmPlayer.z) === 'harvested';
+      farmTicTacToe.returnCassava = harvested;
+      farmCassavaStatus.textContent = harvested
+        ? 'Ganhaste! Venceste Fabrício, Beatriz e Jair. A mandioca é tua!'
+        : 'Ganhaste! A mandioca ficou desbloqueada; aproxima-te da plantação para a colher.';
+    } else if (outcome === 'lost') {
+      farmCassavaStatus.textContent = 'Desta vez ganharam eles. Podes tentar outra partida.';
+    } else {
+      farmCassavaStatus.textContent = 'Empate! Eles ainda não te deixam colher. Tenta outra partida.';
+    }
+    farmCassavaRetry.hidden = outcome === 'won';
+    farmCassavaClose.hidden = false;
+    farmCassavaClose.textContent = outcome === 'won' ? 'Guardar mandioca' : 'Fechar desafio';
+    renderFarmCassavaGame();
+    farmCassavaClose.focus();
+  }
+  function playFarmCassavaCell(index) {
+    if (!farmTicTacToe.active || farmTicTacToe.phase !== 'player-turn' || farmTicTacToe.board[index]) return;
+    farmTicTacToe.board[index] = 'X';
+    farmTicTacToe.phase = 'player-mark';
+    farmCassavaStatus.textContent = 'Riscas um X na terra com o pau...';
+    farmFx.drawCassavaMark(index, 'X');
+    renderFarmCassavaGame();
+  }
+  function updateFarmCassavaGame(delta) {
+    if (!farmTicTacToe.active) return;
+    if (advanceFarmGameCameraTween(delta)) return;
+    if (farmFx.isCassavaBoardAnimating()) return;
+    if (farmTicTacToe.phase === 'drawing-grid') {
+      farmTicTacToe.phase = 'player-turn';
+      farmCassavaStatus.textContent = 'É a tua vez. Escolhe uma casa para desenhares um X.';
+      renderFarmCassavaGame();
+      farmCassavaCells[0].focus();
+      return;
+    }
+    if (farmTicTacToe.phase === 'player-mark') {
+      const winningLine = getFarmTicTacToeWin(farmTicTacToe.board);
+      if (winningLine) { finishFarmCassavaGame('won', winningLine); return; }
+      if (farmTicTacToe.board.every(Boolean)) { finishFarmCassavaGame('draw'); return; }
+      const available = farmTicTacToe.board.flatMap((mark, index) => mark ? [] : [index]);
+      const opponentIds = ['fabricio', 'beatriz', 'jair'];
+      const opponentNames = ['Fabrício', 'Beatriz', 'Jair'];
+      const turn = farmTicTacToe.opponentTurn++ % opponentIds.length;
+      const index = available[Math.floor(Math.random() * available.length)];
+      farmTicTacToe.board[index] = 'O';
+      farmTicTacToe.phase = 'opponent-mark';
+      farmCassavaStatus.textContent = `${opponentNames[turn]} risca um O na terra...`;
+      farmFx.drawCassavaMark(index, 'O', opponentIds[turn]);
+      renderFarmCassavaGame();
+      return;
+    }
+    if (farmTicTacToe.phase === 'opponent-mark') {
+      const winningLine = getFarmTicTacToeWin(farmTicTacToe.board);
+      if (winningLine) { finishFarmCassavaGame('lost', winningLine); return; }
+      if (farmTicTacToe.board.every(Boolean)) { finishFarmCassavaGame('draw'); return; }
+      farmTicTacToe.phase = 'player-turn';
+      farmCassavaStatus.textContent = 'Agora é a tua vez. A tua marca continua a ser X.';
+      renderFarmCassavaGame();
+      const nextCell = farmCassavaCells.find((cell) => !farmTicTacToe.board[Number(cell.dataset.farmCell)]);
+      nextCell?.focus();
+    }
+  }
+  farmCassavaCells.forEach((cell) => cell.addEventListener('click', () => playFarmCassavaCell(Number(cell.dataset.farmCell))));
+  farmCassavaRetry.addEventListener('click', () => {
+    if (!farmTicTacToe.active) return;
+    farmTicTacToe.board = Array(9).fill(null);
+    farmTicTacToe.winningCells = [];
+    farmTicTacToe.opponentTurn = 0;
+    farmTicTacToe.phase = 'drawing-grid';
+    farmCassavaStatus.textContent = 'Os guardiões estão a riscar outro tabuleiro na terra.';
+    farmCassavaRetry.hidden = true;
+    farmCassavaClose.hidden = true;
+    farmFx.startCassavaChallenge(farmPlayer.x, farmPlayer.z);
+    renderFarmCassavaGame();
+  });
+  farmCassavaClose.addEventListener('click', () => {
+    if (!farmTicTacToe.active) return;
+    const won = farmTicTacToe.phase === 'won';
+    farmTicTacToe.returnWon = won;
+    farmTicTacToe.phase = 'returning';
+    farmCassavaOverlay.hidden = true;
+    farmFx.hideCassavaBoard();
+    const view = farmTicTacToe.returnView;
+    if (view) startFarmGameCameraTween(view.position, view.target, 0.8, finishFarmCassavaChallengeClose);
+    else finishFarmCassavaChallengeClose();
+  });
+  function updateFarmStick(event) {
+    if (!farmJoystick || !farmJoystickKnob) return;
+    const r = farmJoystick.getBoundingClientRect(), limit = Math.min(r.width, r.height) * 0.34;
+    const dx = event.clientX - (r.left + r.width / 2), dy = event.clientY - (r.top + r.height / 2);
+    const length = Math.hypot(dx, dy), scale = length > limit ? limit / length : 1;
+    farmMove.x = dx * scale / limit; farmMove.y = dy * scale / limit;
+    farmJoystickKnob.style.transform = `translate(calc(-50% + ${farmMove.x * limit}px), calc(-50% + ${farmMove.y * limit}px))`;
+  }
+  if (farmJoystick) {
+    farmJoystick.addEventListener('pointerdown', (event) => { if (!farmSite.visible || farmCutscene.active || farmTicTacToe.active || farmMusicQuiz.active || farmGrainGame.active || farmRace.active) return; event.preventDefault(); farmMove.pointer = event.pointerId; farmJoystick.setPointerCapture(event.pointerId); updateFarmStick(event); });
+    farmJoystick.addEventListener('pointermove', (event) => { if (farmMove.pointer === event.pointerId) updateFarmStick(event); });
+  }
+  const resetFarmStick = (event) => { if (event && farmMove.pointer !== event.pointerId) return; farmMove.pointer = null; farmMove.x = farmMove.y = 0; if (farmJoystickKnob) farmJoystickKnob.style.transform = 'translate(-50%,-50%)'; };
+  farmJoystick?.addEventListener('pointerup', resetFarmStick); farmJoystick?.addEventListener('pointercancel', resetFarmStick);
+  function onFarmLookDown(event) {
+    if (!farmPlayer.active || farmCutscene.active || farmTicTacToe.active || farmMusicQuiz.active || farmGrainGame.active || farmRace.active || transitioning || locationMapOpen || event.button !== 0 || event.target !== canvas) return;
+    farmPlayer.lookPointer = event.pointerId; farmPlayer.lastX = event.clientX; farmPlayer.lastY = event.clientY;
+    canvas.setPointerCapture?.(event.pointerId);
+  }
+  function onFarmLookMove(event) {
+    if (!farmPlayer.active || farmPlayer.lookPointer !== event.pointerId) return;
+    const sensitivity = event.pointerType === 'touch' ? 0.0042 : 0.0032;
+    farmPlayer.yaw += (event.clientX - farmPlayer.lastX) * sensitivity;
+    farmPlayer.pitch = THREE.MathUtils.clamp(farmPlayer.pitch - (event.clientY - farmPlayer.lastY) * sensitivity, -0.62, 0.58);
+    farmPlayer.lastX = event.clientX; farmPlayer.lastY = event.clientY; event.preventDefault();
+  }
+  function endFarmLook(event) { if (farmPlayer.lookPointer === event.pointerId) farmPlayer.lookPointer = null; }
+  canvas.addEventListener('pointerdown', onFarmLookDown);
+  canvas.addEventListener('pointermove', onFarmLookMove);
+  canvas.addEventListener('pointerup', endFarmLook);
+  canvas.addEventListener('pointercancel', endFarmLook);
+  function openFarmSplashChallenge() {
+    if (farmSplash.active || activeOutsideLocation !== 'fazenda' || farmHouseInteriorActive || farmCutscene.active || farmRace.active) return;
+    if (farmSplash.completed || farmBrazilFlagOwned) { showToast('Já conquistaste a bandeira do Brasil no desafio do lago.'); return; }
+    farmSplash.active = true;
+    farmSplash.phase = 'ground-ready';
+    farmSplash.elapsed = 0;
+    farmSplash.valentinaScore = 0;
+    farmSplash.lauraScore = 0;
+    farmSplash.jumpingFromRock = false;
+    farmSplash.jumpingStage = null;
+    farmSplashCancelButton.hidden = false;
+    farmSplashClimbButton.hidden = true;
+    farmSplashCloseButton.hidden = true;
+    farmSplashStatus.textContent = 'Começa com um salto do chão para a água. Depois Valentina vai tentar fazer um splash ainda maior.';
+    farmSplashOverlay.hidden = false;
+    experience.classList.add('is-farm-splash');
+    const start = farmFx.getLakeGroundJumpStart();
+    const lake = farmFx.getLakeJumpTarget();
+    farmPlayer.x = start.x;
+    farmPlayer.z = start.z;
+    farmPlayer.height = 0;
+    farmPlayer.yaw = Math.atan2(lake.x - start.x, -(lake.z - start.z));
+    farmPlayer.pitch = -0.04;
+    farmFx.placeValentinaAtGroundJumpStart();
+    updateFarmMovement(0);
+    farmPlayer.active = true;
+    farmPlayer.lookPointer = null;
+    farmKeys.clear(); resetFarmStick();
+  }
+  function updateFarmSplash(delta) {
+    if (!farmSplash.active || !['valentina-ground-jumping', 'valentina-small-jumping', 'valentina-small-arriving'].includes(farmSplash.phase)) return;
+    farmSplash.elapsed += delta;
+    const duration = farmSplash.phase === 'valentina-small-arriving' ? 1.05 : 1.65;
+    if (farmSplash.elapsed < duration) return;
+    if (farmSplash.phase === 'valentina-ground-jumping') {
+      farmSplash.phase = 'small-offered';
+      farmSplashClimbButton.textContent = 'Subir na pedra pequena';
+      farmSplashClimbButton.hidden = false;
+      farmSplashStatus.textContent = `Laura: ${farmSplash.lauraScore.toFixed(1)} m · Valentina: ${farmSplash.valentinaScore.toFixed(1)} m. Sobe para a pedra pequena e vê se Valentina te acompanha.`;
+    } else if (farmSplash.phase === 'valentina-small-jumping') {
+      farmSplash.phase = 'big-offered';
+      farmSplashClimbButton.textContent = 'Subir na pedra maior';
+      farmSplashClimbButton.hidden = false;
+      farmSplashStatus.textContent = `Laura: ${farmSplash.lauraScore.toFixed(1)} m · Valentina: ${farmSplash.valentinaScore.toFixed(1)} m. Agora tenta a pedra maior.`;
+    } else {
+      farmSplash.phase = 'small-ready';
+      farmSplashStatus.textContent = 'Valentina chegou à pedra pequena! Salta para a água com Espaço ou no botão Saltar.';
+    }
+    farmPlayer.active = true;
+    updateFarmMovement(0);
+  }
+  function finishFarmSplashJump(stage) {
+    if (!farmSplash.active) return;
+    if (!farmFx.isInsideLake(farmPlayer.x, farmPlayer.z)) {
+      farmSplash.phase = `${stage}-ready`;
+      farmSplashStatus.textContent = 'Ainda não caíste na água. Tenta novamente a partir da pedra.';
+      farmPlayer.active = true;
+      return;
+    }
+    const position = new THREE.Vector3(farmPlayer.x, 0, farmPlayer.z);
+    farmSplash.lauraScore = stage === 'big' ? 11.4 : stage === 'small' ? 8.6 : 6.1;
+    farmFx.createLakeSplash(position, farmSplash.lauraScore);
+    if (stage === 'ground') {
+      farmSplash.valentinaScore = 7.6;
+      farmSplash.phase = 'valentina-ground-jumping';
+      farmSplash.elapsed = 0;
+      farmSplashStatus.textContent = 'Laura fez o primeiro splash! Agora Valentina salta do chão para a água.';
+      farmFx.startValentinaLakeJump(farmFx.getLakeJumpTarget(), farmSplash.valentinaScore);
+      farmPlayer.active = false;
+      return;
+    }
+    if (stage === 'small') {
+      farmSplash.valentinaScore = 9.4;
+      farmSplash.phase = 'valentina-small-jumping';
+      farmSplash.elapsed = 0;
+      farmSplashStatus.textContent = 'Laura saltou da pedra pequena! Valentina vai atrás para fazer o seu splash.';
+      farmFx.startValentinaLakeJump(farmFx.getLakeJumpTarget(), farmSplash.valentinaScore);
+      farmPlayer.active = false;
+      return;
+    }
+    farmSplash.phase = 'result';
+    farmFx.valentinaGivesUp();
+    farmSplashStatus.textContent = `Laura: ${farmSplash.lauraScore.toFixed(1)} m · Valentina: ${farmSplash.valentinaScore.toFixed(1)} m. Valentina desiste da pedra maior. Ganhaste e a bandeira do Brasil é tua!`;
+    farmSplashCancelButton.hidden = true;
+    farmSplashCloseButton.hidden = false;
+    farmPlayer.active = false;
+    farmJumpButton.hidden = true;
+  }
+  function climbFarmSplashRock() {
+    if (!farmSplash.active || !['small-offered', 'big-offered'].includes(farmSplash.phase)) return;
+    const lake = farmFx.getLakeJumpTarget();
+    const goingToSmallRock = farmSplash.phase === 'small-offered';
+    const rock = goingToSmallRock ? farmFx.getLakeSmallRockPosition() : farmFx.getLakeRockPosition();
+    farmPlayer.x = rock.x;
+    farmPlayer.z = rock.z;
+    farmPlayer.height = goingToSmallRock ? 1.24 : 2.5;
+    farmPlayer.yaw = Math.atan2(lake.x - rock.x, -(lake.z - rock.z));
+    farmPlayer.pitch = 0;
+    farmSplashClimbButton.hidden = true;
+    if (goingToSmallRock) {
+      farmSplash.phase = 'valentina-small-arriving';
+      farmSplash.elapsed = 0;
+      farmSplashStatus.textContent = 'Valentina salta para a pedra pequena. Espera que ela chegue para saltarem juntas.';
+      farmFx.valentinaJumpsToSmallRock();
+      farmPlayer.active = true;
+      updateFarmMovement(0);
+      farmPlayer.active = false;
+    } else {
+      farmSplash.phase = 'big-ready';
+      farmSplashStatus.textContent = 'Chegaste à pedra maior. Salta para fazer o splash final!';
+      farmPlayer.active = true;
+      updateFarmMovement(0);
+    }
+  }
+  function closeFarmSplashChallenge() {
+    if (!farmSplash.active || farmSplash.phase !== 'result') return;
+    const start = farmFx.getLakeGroundJumpStart();
+    farmSplashOverlay.hidden = true;
+    experience.classList.remove('is-farm-splash');
+    farmSplash.active = false;
+    farmSplash.phase = 'idle';
+    farmSplash.completed = true;
+    farmPlayer.x = start.x;
+    farmPlayer.z = start.z;
+    farmPlayer.height = 0;
+    const lake = farmFx.getLakeJumpTarget();
+    farmPlayer.yaw = Math.atan2(lake.x - start.x, -(lake.z - start.z));
+    farmPlayer.pitch = 0;
+    beginFarmRewardPickup('brazil-flag', () => {
+      farmBrazilFlagOwned = addFarmInventoryItem('brazil-flag', 'Bandeira do Brasil');
+      showToast(farmBrazilFlagOwned ? 'Ganhaste a bandeira do Brasil no desafio do lago!' : 'A bandeira do Brasil ficou como recompensa do desafio do lago.');
+    });
+  }
+  function cancelFarmSplashChallenge() {
+    if (!farmSplash.active) return;
+    const start = farmFx.getLakeGroundJumpStart();
+    const lake = farmFx.getLakeJumpTarget();
+    farmFx.cancelValentinaLakeJump();
+    farmJump.active = false;
+    farmPlayer.x = start.x;
+    farmPlayer.z = start.z;
+    farmPlayer.height = 0;
+    farmPlayer.yaw = Math.atan2(lake.x - farmPlayer.x, -(lake.z - farmPlayer.z));
+    farmPlayer.pitch = 0;
+    farmPlayer.active = true;
+    farmSplashOverlay.hidden = true;
+    experience.classList.remove('is-farm-splash');
+    farmSplash.active = false;
+    farmSplash.phase = 'idle';
+    updateFarmMovement(0);
+  }
+  farmSplashCancelButton.addEventListener('click', cancelFarmSplashChallenge);
+  farmSplashClimbButton.addEventListener('click', climbFarmSplashRock);
+  farmSplashCloseButton.addEventListener('click', closeFarmSplashChallenge);
+  function tryFarmJump() {
+    if (!farmPlayer.active || farmJump.active || farmHouseInteriorActive || farmCutscene.active || farmTicTacToe.active || farmMusicQuiz.active || farmGrainGame.active || farmRace.active) return;
+    if (farmSplash.active && !['ground-ready', 'small-ready', 'big-ready'].includes(farmSplash.phase)) return;
+    if (!farmFx.isNearLakeRock(farmPlayer.x, farmPlayer.z)) {
+      showToast('Aproxima-te da margem ou de uma pedra do lago para saltar.');
+      return;
+    }
+    const lake = farmFx.getLakeJumpTarget();
+    const directionX = lake.x - farmPlayer.x;
+    const directionZ = lake.z - farmPlayer.z;
+    const distance = Math.hypot(directionX, directionZ) || 1;
+    const jumpingStage = farmSplash.active
+      ? farmSplash.phase === 'small-ready' ? 'small' : farmSplash.phase === 'big-ready' ? 'big' : 'ground'
+      : null;
+    const jumpingFromRock = jumpingStage === 'small' || jumpingStage === 'big';
+    const jumpDistance = jumpingFromRock ? distance : Math.min(6.2, distance);
+    farmJump.active = true;
+    farmJump.elapsed = 0;
+    farmJump.fromX = farmPlayer.x;
+    farmJump.fromZ = farmPlayer.z;
+    farmJump.toX = farmPlayer.x + directionX / distance * jumpDistance;
+    farmJump.toZ = farmPlayer.z + directionZ / distance * jumpDistance;
+    farmJump.startHeight = farmPlayer.height || 0;
+    farmPlayer.height = 0;
+    farmJump.arcHeight = jumpingStage === 'big' ? 3.3 : jumpingStage === 'small' ? 2.45 : 1.65;
+    farmSplash.jumpingFromRock = jumpingFromRock;
+    if (farmSplash.active) {
+      farmSplash.jumpingStage = jumpingStage;
+      farmSplash.phase = `${jumpingStage}-jumping`;
+    }
+  }
+  farmJumpButton.addEventListener('click', tryFarmJump);
+  function updateFarmMovement(delta) {
+    if (!farmPlayer.active || farmCutscene.active || farmTicTacToe.active || farmMusicQuiz.active || farmGrainGame.active || farmRace.active || transitioning || locationMapOpen) return;
+    let jumpHeight = 0;
+    if (farmJump.active) {
+      farmJump.elapsed += delta;
+      const progress = THREE.MathUtils.clamp(farmJump.elapsed / farmJump.duration, 0, 1);
+      const eased = progress * progress * (3 - 2 * progress);
+      farmPlayer.x = THREE.MathUtils.lerp(farmJump.fromX, farmJump.toX, eased);
+      farmPlayer.z = THREE.MathUtils.lerp(farmJump.fromZ, farmJump.toZ, eased);
+      jumpHeight = farmJump.startHeight * (1 - progress) + Math.sin(progress * Math.PI) * farmJump.arcHeight;
+      if (progress >= 1) {
+        farmJump.active = false;
+        const jumpingStage = farmSplash.jumpingStage;
+        farmJump.startHeight = 0;
+        farmJump.arcHeight = 1.65;
+        if (farmSplash.active) finishFarmSplashJump(jumpingStage);
+      }
+    } else {
+      let x = farmMove.x + (farmKeys.has('d') ? 1 : 0) - (farmKeys.has('a') ? 1 : 0);
+      let z = farmMove.y + (farmKeys.has('s') ? 1 : 0) - (farmKeys.has('w') ? 1 : 0);
+      const length = Math.hypot(x, z);
+      if (length > 1) { x /= length; z /= length; }
+      if (length > 0.08) {
+        const forward = -z;
+        const moveX = Math.cos(farmPlayer.yaw) * x + Math.sin(farmPlayer.yaw) * forward;
+        const moveZ = Math.sin(farmPlayer.yaw) * x - Math.cos(farmPlayer.yaw) * forward;
+        const speed = farmKeys.has('shift') ? 6.2 : 2.45;
+        const bounds = farmHouseInteriorActive
+          ? { minX: 51, maxX: 69, minZ: -65.8, maxZ: -58.4 }
+          : farmFx.bounds || { minX: -54, maxX: 72, minZ: -112, maxZ: 38 };
+        const nextX = THREE.MathUtils.clamp(farmPlayer.x + moveX * speed * delta, bounds.minX, bounds.maxX);
+        const nextZ = THREE.MathUtils.clamp(farmPlayer.z + moveZ * speed * delta, bounds.minZ, bounds.maxZ);
+        if (farmFx.canCrossChickenFence(farmPlayer.x, farmPlayer.z, nextX, nextZ)) {
+          farmPlayer.x = nextX;
+          farmPlayer.z = nextZ;
+        }
+      }
+    }
+    camera.position.set(farmPlayer.x, 1.62 + (farmPlayer.height || 0) + jumpHeight, farmPlayer.z);
+    const cosPitch = Math.cos(farmPlayer.pitch);
+    const farmTarget = new THREE.Vector3(camera.position.x + Math.sin(farmPlayer.yaw) * cosPitch,
+      camera.position.y + Math.sin(farmPlayer.pitch),
+      camera.position.z - Math.cos(farmPlayer.yaw) * cosPitch);
+    camera.lookAt(farmTarget); controls.target.copy(farmTarget);
+    const splashCanJump = farmSplash.active && ['ground-ready', 'small-ready', 'big-ready'].includes(farmSplash.phase);
+    farmJumpButton.hidden = farmHouseInteriorActive || !farmFx.isNearLakeRock(farmPlayer.x, farmPlayer.z) || (farmSplash.active && !splashCanJump);
+    if (splashCanJump) farmJumpButton.firstChild.textContent = farmSplash.phase === 'ground-ready' ? 'Saltar do chão ' : farmSplash.phase === 'small-ready' ? 'Saltar da pedra pequena ' : 'Saltar da pedra maior ';
+    else if (!farmSplash.active) farmJumpButton.firstChild.textContent = 'Saltar ';
+  }
+  window.addEventListener('keydown', (event) => {
+    const key = event.key.toLowerCase();
+    if (activeOutsideLocation !== 'fazenda' || locationMapOpen) return;
+    if (key === 'f' && farmVuvuzelaOwned && farmVuvuzelaEquipped && farmStage === 'farm' && !event.repeat) {
+      playFarmVuvuzela();
+      event.preventDefault();
+      return;
+    }
+    if (farmTicTacToe.active || farmCutscene.active || farmMusicQuiz.active || farmGrainGame.active || farmRace.active || (farmSplash.active && ['ground-jumping', 'small-jumping', 'big-jumping', 'valentina-ground-jumping', 'valentina-small-jumping', 'valentina-small-arriving', 'result'].includes(farmSplash.phase))) return;
+    if (['1', '2', '3'].includes(key) && !event.repeat && !event.target.matches?.('input, textarea, select, [contenteditable="true"]')) {
+      const slotIndex = Number(key) - 1;
+      if (farmInventory[slotIndex]) {
+        useFarmInventorySlot(slotIndex);
+        event.preventDefault();
+        return;
+      }
+    }
+    if (event.code === 'Space' && !event.repeat && (!farmSplash.active || ['ground-ready', 'small-ready', 'big-ready'].includes(farmSplash.phase)) && farmFx.isNearLakeRock(farmPlayer.x, farmPlayer.z)) {
+      tryFarmJump();
+      event.preventDefault();
+      return;
+    }
+    if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
+      farmKeys.add(key);
+      event.preventDefault();
+    }
+  });
+  window.addEventListener('keyup', (event) => farmKeys.delete(event.key.toLowerCase()));
+  window.addEventListener('blur', () => { farmKeys.clear(); resetFarmStick(); });
+  function travelToFarm() {
+    if (roomState !== 'outside' || transitioning) return;
+    farmStage = 'forest';
+    farmReturn = { location: activeOutsideLocation, position: camera.position.clone(), target: controls.target.clone() };
+    closeLocationMap(false);
+    launchFlightTransition(false);
+    const view = outsideMapViews.fazenda;
+    beginTransition(camera.position.clone(), controls.target.clone(), view.position.clone(), view.target.clone(), 'outside', null, () => {
+      setOutsideLocation('fazenda'); setOutsideCameraLimits(view.position, view.target);
+      controls.outsideThetaMin = -Infinity; controls.outsideThetaMax = Infinity;
+      controls.outsidePhiMin = 0.22; controls.outsidePhiMax = 1.48;
+      controls.outsideRadiusMin = 2; controls.outsideRadiusMax = 90;
+      syncFireplaceSound();
+      $('#leave-button').textContent = '← Voltar ao Mapa';
+      $('#leave-button').hidden = false;
+    }, () => {
+      farmPlayer.x = view.position.x; farmPlayer.z = view.position.z;
+      const direction = view.target.clone().sub(view.position).normalize();
+      farmPlayer.yaw = Math.atan2(direction.x, -direction.z);
+      farmPlayer.pitch = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1));
+      farmPlayer.active = false; farmPlayer.lookPointer = null;
+      farmKeys.clear(); resetFarmStick();
+      camera.position.copy(view.position); camera.lookAt(view.target); controls.target.copy(view.target);
+      controls.enabled = false;
+      syncFarmStageUI();
+      $('#enter-farm-button').focus();
+    });
+    transitionData.duration = 2700;
+  }
+
+  function enterFarmFromForest() {
+    if (activeOutsideLocation !== 'fazenda' || farmStage !== 'forest' || transitioning) return;
+    requestLandscapeLock(); startAudioOnce();
+    farmStage = 'entering'; syncFarmStageUI();
+    farmKeys.clear(); resetFarmStick();
+    const from = camera.position.clone(), fromTarget = controls.target.clone();
+    const to = new THREE.Vector3(0, 1.62, -19);
+    const toTarget = new THREE.Vector3(9, 1.62, -43);
+    beginTransition(from, fromTarget, to, toTarget, 'outside', [
+      new THREE.Vector3(0, 2.4, 10), new THREE.Vector3(18, 1.8, -8)
+    ], () => {
+      setOutsideLocation('fazenda');
+      $('#leave-button').textContent = '← Voltar ao Mapa';
+      $('#leave-button').hidden = false;
+    }, () => {
+      const direction = toTarget.clone().sub(to).normalize();
+      farmPlayer.x = to.x; farmPlayer.z = to.z;
+      farmPlayer.yaw = Math.atan2(direction.x, -direction.z);
+      farmPlayer.pitch = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1));
+      farmPlayer.active = true; farmPlayer.lookPointer = null;
+      controls.enabled = false;
+      farmStage = 'farm'; setOutsideLocation('fazenda');
+      syncFarmStageUI(); updateFarmMovement(0);
+      startFarmIntroduction();
+    });
+    transitionData.duration = 2500;
+  }
+
+  function returnFromFarm() {
+    if (activeOutsideLocation !== 'fazenda' || transitioning || farmCutscene.active || farmTicTacToe.active || farmMusicQuiz.active || farmGrainGame.active || farmRace.active || farmSplash.active || farmHouseInteriorActive) return;
+    if (farmVuvuzelaEquipped) {
+      farmVuvuzelaEquipped = false;
+      farmFx.setVuvuzelaEquipped(camera, false);
+      renderFarmInventory();
+    }
+    hideFarmSubtitle();
+    closeLocationMap(false);
+    launchFlightTransition(true);
+    const saved = farmReturn || { location: 'gingerbread', position: outsideMapViews.gingerbread.position, target: outsideMapViews.gingerbread.target };
+    const view = outsideMapViews[saved.location] || outsideMapViews.gingerbread;
+    const position = saved.position || view.position, target = saved.target || view.target;
+    beginTransition(camera.position.clone(), controls.target.clone(), position.clone(), target.clone(), 'outside', null, () => {
+      setOutsideLocation(saved.location); setOutsideCameraLimits(position, target);
+      syncFireplaceSound();
+    }, () => { farmPlayer.active = false; farmPlayer.lookPointer = null; farmKeys.clear(); resetFarmStick(); farmReturn = null; openLocationMap(); });
+    transitionData.duration = 2700;
+  }
+
+  function launchFlightTransition(isReturning) {
+    const flight = $('#flight-transition');
+    flight.classList.remove('is-active', 'is-returning');
+    void flight.offsetWidth;
+    flight.classList.toggle('is-returning', isReturning);
+    flight.classList.add('is-active');
+    window.setTimeout(() => flight.classList.remove('is-active', 'is-returning'), 2800);
   }
 
   function clearHover() {
@@ -1422,7 +3777,7 @@ function startExperience() {
     beginTransition(from, fromTarget, to, toTarget, 'outside', route);
   }
 
-  function beginTransition(from, fromTarget, to, toTarget, destination, route = null, onSwap = null) {
+  function beginTransition(from, fromTarget, to, toTarget, destination, route = null, onSwap = null, onComplete = null) {
     transitioning = true;
     controls.enabled = false;
     transitionData = {
@@ -1437,6 +3792,7 @@ function startExperience() {
       destination,
       route,
       onSwap,
+      onComplete,
       swapped: false
     };
   }
@@ -1474,7 +3830,7 @@ function startExperience() {
       controls.deltaTheta = 0;
       controls.deltaPhi = 0;
       controls.radiusScale = 1;
-      outside.visible = !goingInside;
+      outside.visible = !goingInside && activeOutsideLocation !== 'fazenda';
       inside.visible = data.destination === 'inside';
       mysteryInside.visible = data.destination === 'mystery-inside';
       nestInside.visible = data.destination === 'birdhouse-inside';
@@ -1503,7 +3859,8 @@ function startExperience() {
     if (progress === 1) {
       transitionData = null;
       transitioning = false;
-      outside.visible = roomState === 'outside';
+      outside.visible = roomState === 'outside' && activeOutsideLocation !== 'fazenda';
+      farmSite.visible = roomState === 'outside' && activeOutsideLocation === 'fazenda';
       inside.visible = roomState === 'inside';
       mysteryInside.visible = roomState === 'mystery-inside';
       nestInside.visible = roomState === 'birdhouse-inside';
@@ -1531,12 +3888,22 @@ function startExperience() {
       if (floorTransition) $('#floor-transition-curtain').style.opacity = '0';
       if (roomState === 'outside') doorTargetAngle = -0.35;
       if (roomState === 'outside') observatoryReturn = null;
+      data.onComplete?.();
       clearHover();
     }
   }
 
-  function animate() {
+  function animate(now = performance.now()) {
     requestAnimationFrame(animate);
+    if (farmPerformanceMode) {
+      farmFrameAccumulator += Math.min(now - farmLastFrameTime, 100);
+      farmLastFrameTime = now;
+      if (farmFrameAccumulator < 1000 / 30) return;
+      farmFrameAccumulator %= 1000 / 30;
+    } else {
+      farmFrameAccumulator = 0;
+      farmLastFrameTime = now;
+    }
     const delta = Math.min(clock.getDelta(), 0.04);
     const elapsed = clock.elapsedTime;
     if (transitionData) advanceTransition(performance.now());
@@ -1579,6 +3946,15 @@ function startExperience() {
       roomState === 'observatory-inside' && observatoryFx.floorState.current === 'ground'
     );
     observatoryExteriorFx.roof.update(delta);
+    if (farmSite.visible) {
+      farmFx.update(elapsed, delta, farmPlayer.x, farmPlayer.z);
+      updateFarmCutscene(delta);
+      updateFarmCassavaGame(delta);
+      updateFarmGrainGame(delta);
+      updateFarmRace(delta);
+      updateFarmSplash(delta);
+      updateFarmMovement(delta);
+    }
     observatoryFx.hatchAnimation.update(delta);
     updateHatchCinematic(delta);
     renderer.render(scene, camera);
@@ -1836,6 +4212,17 @@ function startExperience() {
     openModal();
   }
 
+  function showFarmhousePhoto(source) {
+    const modal = $('#gift-modal');
+    modal.classList.remove('is-gift-opening', 'is-mystery-letter', 'is-shimi-bone');
+    modal.classList.add('is-farm-photo');
+    modal.removeAttribute('aria-labelledby');
+    modal.setAttribute('aria-label', 'Fotografia da quinta');
+    $('#modal-copy').innerHTML = `
+      <figure class="farmhouse-lightbox"><img src="${escapeHtml(source)}" alt="Fotografia da quinta" /></figure>`;
+    openModal();
+  }
+
   function showShimiBone() {
     $('#gift-modal').classList.remove('is-gift-opening', 'is-mystery-letter');
     $('#gift-modal').classList.add('is-shimi-bone');
@@ -1920,6 +4307,9 @@ function startExperience() {
     $('#gift-modal').classList.remove('is-gift-opening');
     $('#gift-modal').classList.remove('is-mystery-letter');
     $('#gift-modal').classList.remove('is-shimi-bone');
+    $('#gift-modal').classList.remove('is-farm-photo');
+    $('#gift-modal').setAttribute('aria-labelledby', 'modal-title');
+    $('#gift-modal').removeAttribute('aria-label');
     $('#modal-backdrop').classList.remove('is-open');
     $('#modal-backdrop').setAttribute('aria-hidden', 'true');
   }
@@ -1945,6 +4335,7 @@ function startExperience() {
   function syncFireplaceSound() {
     setNoiseLevel(fireNoise, roomState === 'inside' ? 0.075 : 0);
     setNoiseLevel(chimneyNoise, roomState === 'outside' && hasUnopenedUnlockedGifts() ? 0.025 : 0);
+    setNoiseLevel(farmWind, activeOutsideLocation === 'fazenda' ? 0.045 : 0);
   }
 
   function startAudioOnce() {
@@ -1961,6 +4352,7 @@ function startExperience() {
       if (audioContext.state === 'suspended') audioContext.resume();
       fireNoise = createCrackleLoop(audioContext, 480, 1.05);
       chimneyNoise = createCrackleLoop(audioContext, 220, 0.7);
+      farmWind = createSoftWindLoop(audioContext);
       syncFireplaceSound();
     } catch (error) {
       console.warn('Os sons de ambiente não estão disponíveis neste navegador.', error);
@@ -4886,6 +7278,18 @@ function createCrackleLoop(audioContext, cutoff, gainValue) {
   source.connect(filter).connect(gain).connect(audioContext.destination);
   source.start();
   return { gain, initial: gainValue };
+}
+
+function createSoftWindLoop(audioContext) {
+  const sampleRate = audioContext.sampleRate;
+  const buffer = audioContext.createBuffer(1, sampleRate * 9, sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * 0.012;
+  const source = audioContext.createBufferSource(); source.buffer = buffer; source.loop = true;
+  const filter = audioContext.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 520;
+  const gain = audioContext.createGain(); gain.gain.value = 0;
+  source.connect(filter).connect(gain).connect(audioContext.destination); source.start();
+  return { gain };
 }
 
 function material(color, options = {}) {

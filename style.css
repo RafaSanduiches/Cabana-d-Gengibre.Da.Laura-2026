@@ -156,6 +156,10 @@ button { color: inherit; }
 .map-close-button { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; border: 1px solid rgba(255, 237, 204, 0.25); border-radius: 50%; color: #fff3dc; background: rgba(255,255,255,0.04); font-size: 25px; line-height: 1; cursor: pointer; }
 .map-close-button:hover { background: rgba(255,255,255,0.12); }
 .map-open-button:focus-visible, .map-close-button:focus-visible { outline: 2px solid #fff4d7; outline-offset: 3px; }
+.map-flight-button { display:flex; align-items:center; gap:10px; align-self:center; min-height:48px; margin-left:auto; padding:8px 15px 8px 10px; border:1px solid rgba(202,211,148,.42); border-radius:999px; color:#f4edcf; background:rgba(107,127,83,.17); font-family:inherit; font-size:12px; font-weight:600; letter-spacing:.025em; cursor:pointer; box-shadow:0 6px 20px rgba(0,0,0,.12); transition:transform 180ms ease, background 180ms ease, box-shadow 180ms ease; }
+.map-flight-button:hover, .map-flight-button:focus-visible { transform:translateY(-3px); background:rgba(133,151,91,.31); box-shadow:0 0 26px rgba(199,195,123,.27); outline:none; }
+.map-flight-icon { display:grid; width:34px; height:34px; place-items:center; border-radius:50%; color:#e4d59a; background:rgba(255,255,255,.07); }
+.map-flight-icon svg { width:25px; height:25px; fill:currentColor; }
 .map-board {
   position: relative;
   height: min(56vh, 500px);
@@ -198,6 +202,13 @@ button { color: inherit; }
 .map-stop-grandma-garage { left: 75.5%; top: 75%; }
 .map-stop-icon { display: grid; width: 48px; height: 48px; place-items: center; margin-bottom: 3px; border: 1px solid rgba(231, 204, 157, 0.34); border-radius: 50%; color: #f0cd91; background: rgba(210, 169, 105, 0.09); }
 .map-stop-icon svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
+.map-current-farm { display:none; position:absolute; z-index:2; top:50%; left:50%; width:150px; transform:translate(-50%,-50%); flex-direction:column; align-items:center; gap:4px; padding:12px 9px 10px; border:1px solid rgba(243,224,190,.38); border-radius:9px; color:#fff7e8; background:rgba(13,24,31,.85); box-shadow:0 10px 28px rgba(0,0,0,.24); }
+.experience.is-farm .map-current-farm { display:flex; }
+.experience.is-farm .map-board .map-stop, .experience.is-farm .map-board .map-trails, .experience.is-farm .map-board .map-caption { display:none; }
+.map-current-farm .map-stop-icon { width:50px; height:50px; color:#bad495; border-color:rgba(195,220,159,.42); }
+.map-current-farm .map-stop-icon svg { width:30px; height:30px; }
+.map-current-farm strong { font-family:'Playfair Display',Georgia,serif; font-size:14px; font-weight:500; }
+.map-current-farm small { color:rgba(244,240,227,.61); font-size:9px; letter-spacing:.12em; text-transform:uppercase; }
 .map-stop strong { font-family: 'Playfair Display', Georgia, serif; font-size: 13px; font-weight: 500; text-align: center; }
 .map-stop small { color: rgba(244, 240, 227, 0.61); font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; }
 .map-caption { position: absolute; right: 15px; bottom: 12px; color: rgba(241, 238, 224, 0.55); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; }
@@ -944,9 +955,14 @@ button { color: inherit; }
   .map-overlay { padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
   .map-panel { max-height: 96svh; padding: 20px 14px 14px; }
   .map-heading { gap: 12px; margin-bottom: 14px; }
+  .map-heading { flex-wrap:wrap; }
+  .map-heading > div { flex:1 1 calc(100% - 50px); }
+  .map-close-button { order:2; }
   .map-heading h2 { font-size: 26px; }
   .map-heading p:last-child { max-width: 250px; font-size: 11px; }
   .map-close-button { width: 36px; height: 36px; flex-basis: 36px; }
+  .map-flight-button { order:3; align-self:flex-start; margin:4px 0 0; min-height:40px; padding:5px 12px 5px 7px; font-size:11px; }
+  .map-flight-icon { width:30px; height:30px; }
   .map-board { height: min(58svh, 440px); min-height: 320px; }
   .map-stop { width: clamp(112px, 32vw, 136px); gap: 3px; padding: 8px 6px; }
   .map-stop-icon { width: 42px; height: 42px; }
@@ -1292,4 +1308,340 @@ button { color: inherit; }
     width: min(440px, calc(100vw - 180px));
     font-size: 13px;
   }
+}
+.experience.is-farm .farm-dialogue.is-subtitle {
+  top: auto;
+  right: auto;
+  bottom: max(28px, calc(env(safe-area-inset-bottom) + 18px));
+  left: 50%;
+  width: min(560px, calc(100vw - 32px));
+  min-height: 0;
+  border: 1px solid rgba(255, 239, 209, 0.32);
+  border-radius: 7px;
+  padding: 9px 16px;
+  color: #fff7e9;
+  background: rgba(18, 16, 15, 0.76);
+  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.32);
+  font-family: Georgia, serif;
+  font-size: clamp(14px, 1.8vw, 18px);
+  line-height: 1.4;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+@media (max-width: 700px) {
+  .experience.is-farm .farm-dialogue.is-subtitle {
+    bottom: max(76px, calc(env(safe-area-inset-bottom) + 64px));
+    width: min(520px, calc(100vw - 24px));
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+}
+.farm-title { display: none; position: absolute; z-index: 8; top: max(24px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 10px 20px; border: 1px solid rgba(255,243,214,.4); border-radius: 999px; background: rgba(73,61,40,.54); color: #fff3d6; font: 500 17px Georgia, serif; letter-spacing: .04em; backdrop-filter: blur(12px); }
+.experience.is-farm .farm-title { display: block; }
+.experience.is-farm.has-farm-inventory .farm-title { display:none !important; }
+.experience.is-farm .interior-hint { top: max(62px, calc(env(safe-area-inset-top) + 52px)); }
+.experience.is-farm .leave-button { display: block; }
+.farm-entry-panel { display:none; position:absolute; z-index:6; top:50%; left:clamp(26px, 10.1vw, 145px); width:min(390px, calc(100vw - 48px)); transform:translateY(-43%); pointer-events:none; }
+.farm-entry-panel[hidden] { display:none; }
+.experience.is-farm-arrival .farm-entry-panel:not([hidden]) { display:block; }
+.farm-entry-panel h1 { margin:0; color:#fff9ee; font-family:'Playfair Display',Georgia,serif; font-size:clamp(44px,5.1vw,66px); font-weight:400; letter-spacing:-.035em; line-height:1.07; text-shadow:0 3px 30px rgba(0,0,0,.24); }
+.farm-entry-panel .welcome-copy { max-width:325px; margin:21px 0 24px; color:rgba(255,249,238,.8); font-size:14px; line-height:1.75; }
+.experience.is-farm-arrival .farm-joystick, .experience.is-farm-arrival .interior-hint { display:none; }
+.farm-joystick { display:none; position:absolute; z-index:8; left:max(24px,env(safe-area-inset-left)); bottom:max(28px,env(safe-area-inset-bottom)); width:132px; height:132px; border:2px solid rgba(255,239,205,.36); border-radius:50%; background:rgba(38,42,31,.2); touch-action:none; }
+.farm-joystick span { position:absolute; left:50%; top:50%; width:58px; height:58px; transform:translate(-50%,-50%); border:2px solid rgba(255,245,219,.75); border-radius:50%; background:rgba(246,219,168,.62); }
+.experience.is-farm .farm-joystick { display:block; }
+@media (pointer:fine) { .experience.is-farm .farm-joystick { display:none; } }
+.farm-cutscene { position:absolute; z-index:18; inset:0; display:grid; align-items:end; justify-items:center; overflow:auto; padding:24px 20px max(24px,env(safe-area-inset-bottom)); background:linear-gradient(180deg,rgba(8,15,17,.06) 20%,rgba(8,15,17,.18) 54%,rgba(8,15,17,.62)); }
+.farm-cutscene[hidden] { display:none; }
+.farm-cutscene-card { width:min(660px,100%); max-height:82dvh; overflow:auto; border:1px solid rgba(241,220,181,.62); border-radius:12px; padding:clamp(20px,4vw,30px); color:#fff8e9; background:linear-gradient(145deg,rgba(31,37,31,.96),rgba(22,27,25,.96)); box-shadow:0 20px 70px rgba(0,0,0,.4); backdrop-filter:blur(16px); }
+.farm-cutscene-eyebrow { margin:0 0 11px; color:#e7c48c; font-size:10px; font-weight:700; letter-spacing:.19em; text-transform:uppercase; }
+.farm-cutscene-speaker { margin:0 0 8px; color:#ffdfa8; font:600 13px 'DM Sans','Segoe UI',sans-serif; letter-spacing:.06em; text-transform:uppercase; }
+.farm-cutscene-line { margin:0; font:clamp(19px,2.8vw,25px)/1.4 'Playfair Display',Georgia,serif; }
+.farm-cutscene-answer { margin-top:19px; }
+.farm-cutscene-answer[hidden] { display:none; }
+.farm-cutscene-answer label { display:block; margin-bottom:10px; color:rgba(255,248,233,.88); font-size:14px; line-height:1.55; }
+.farm-cutscene-answer-row { display:flex; gap:9px; }
+.farm-cutscene-answer input { min-width:0; flex:1; border:1px solid rgba(246,231,201,.34); border-radius:8px; padding:12px 14px; color:#fff8e9; background:rgba(255,255,255,.08); outline:none; }
+.farm-cutscene-answer input:focus { border-color:#e7c48c; box-shadow:0 0 0 3px rgba(231,196,140,.16); }
+.farm-cutscene-feedback { min-height:20px; margin:9px 0 0; color:#f1d89e; font-size:12px; }
+.farm-cutscene-button { min-height:44px; border:1px solid rgba(245,221,179,.58); border-radius:8px; padding:10px 17px; color:#241f16; background:#efd49f; font-weight:700; cursor:pointer; transition:transform 150ms ease,background 150ms ease; }
+.farm-cutscene-button:hover:not(:disabled) { transform:translateY(-1px); background:#ffe5b1; }
+.farm-cutscene-button:disabled { opacity:.58; cursor:wait; }
+.farm-cutscene-next { display:flex; align-items:center; gap:10px; margin:18px 0 0 auto; }
+.farm-cutscene-next[hidden] { display:none; }
+.farm-cutscene-next span { font-size:11px; opacity:.72; }
+.experience.is-farm-cutscene .farm-title,
+.experience.is-farm-cutscene .farm-joystick,
+.experience.is-farm-cutscene .interior-hint,
+.experience.is-farm-cutscene .leave-button,
+.experience.is-farm-cutscene .map-open-button { display:none !important; }
+.farm-game-overlay { position:absolute; z-index:18; inset:0; display:grid; place-items:center; overflow:auto; padding:22px; background:rgba(9,15,14,.62); backdrop-filter:blur(8px); }
+.farm-game-overlay[hidden] { display:none; }
+.farm-game-card { width:min(460px,100%); max-height:90dvh; overflow:auto; border:1px solid rgba(241,220,181,.62); border-radius:12px; padding:clamp(20px,4vw,30px); color:#fff8e9; background:linear-gradient(145deg,rgba(31,37,31,.97),rgba(22,27,25,.97)); box-shadow:0 20px 70px rgba(0,0,0,.45); }
+.farm-game-card h2 { margin:0 0 8px; color:#fff4db; font:500 clamp(26px,5vw,36px)/1.15 'Playfair Display',Georgia,serif; }
+.farm-game-intro { margin:0; color:rgba(255,248,233,.76); font-size:13px; line-height:1.55; }
+.farm-game-status { min-height:40px; margin:15px 0; color:#f2d394; font-size:13px; line-height:1.5; }
+.farm-game-board { position:relative; left:50%; display:grid; width:300px; height:300px; flex:none; grid-template-columns:repeat(3,1fr); margin:0 0 18px; transform:translateX(-50%); border:2px solid rgba(224,190,130,.65); border-radius:8px; overflow:hidden; background:linear-gradient(145deg,#8c704d,#6f573c); }
+.farm-game-board button { display:grid; min-width:0; place-items:center; border:0; border-right:2px solid rgba(48,37,25,.52); border-bottom:2px solid rgba(48,37,25,.52); color:#fff2d6; background:rgba(226,202,157,.12); font:700 clamp(38px,10vw,62px)/1 'DM Sans','Segoe UI',sans-serif; cursor:pointer; }
+.farm-game-board button:nth-child(3n) { border-right:0; }
+.farm-game-board button:nth-child(n+7) { border-bottom:0; }
+.farm-game-board button:not(:disabled):hover { background:rgba(255,232,185,.24); }
+.farm-game-board button:disabled { cursor:default; }
+.farm-game-board button.is-x { color:#f7d99a; text-shadow:0 2px 6px rgba(24,18,11,.4); }
+.farm-game-board button.is-o { color:#f1eee0; text-shadow:0 2px 6px rgba(24,18,11,.4); }
+.farm-game-board button.is-winning-cell { background:rgba(235,205,142,.35); }
+.farm-game-actions { display:flex; justify-content:flex-end; gap:9px; }
+.farm-game-actions [hidden] { display:none; }
+.farm-grain-game { position:absolute; z-index:20; inset:0; display:grid; place-items:center; overflow:auto; padding:22px; background:radial-gradient(ellipse at 50% 32%,rgba(38,62,54,.54),rgba(7,12,15,.88) 78%); backdrop-filter:blur(7px); }
+.farm-grain-game[hidden] { display:none; }
+.farm-grain-game-card { width:min(540px,100%); max-height:92dvh; overflow:auto; border:1px solid rgba(201,184,139,.55); border-radius:12px; padding:clamp(19px,4vw,28px); color:#f8f2e4; background:linear-gradient(155deg,rgba(27,36,33,.98),rgba(14,20,20,.99)); box-shadow:0 22px 75px rgba(0,0,0,.62),inset 0 0 36px rgba(122,156,110,.06); }
+.farm-grain-game-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
+.farm-grain-game-heading h2 { margin:0 0 7px; color:#fff4db; font:500 clamp(24px,5vw,32px)/1.12 'Playfair Display',Georgia,serif; }
+.farm-grain-game-heading p { max-width:42ch; margin:0; color:rgba(248,242,228,.76); font-size:13px; line-height:1.55; }
+.farm-grain-snake { flex:none; border:1px solid rgba(182,207,157,.24); border-radius:999px; padding:8px 10px; color:#cadcae; background:rgba(89,116,69,.15); font-size:11px; font-weight:700; white-space:nowrap; }
+.farm-grain-table { position:relative; display:flex; align-items:center; justify-content:center; gap:17px; min-height:86px; margin:20px 0 16px; overflow:hidden; border:1px solid rgba(188,151,102,.4); border-radius:9px; color:#ead3a6; background:linear-gradient(180deg,rgba(60,47,37,.58),rgba(29,31,26,.76)); box-shadow:inset 0 -12px 0 rgba(79,54,34,.5); font-size:30px; }
+.farm-grain-table::after { position:absolute; right:6%; bottom:10px; left:6%; height:5px; border-radius:8px; background:rgba(177,130,79,.62); content:''; }
+.farm-grain-table span { display:block; font-size:37px; transform:rotate(-18deg); transition:transform 140ms ease; }
+.farm-grain-table i { font-style:normal; letter-spacing:.12em; }
+.farm-grain-game.is-snake-awake .farm-grain-table span { animation:farm-snake-startle 260ms ease-in-out infinite alternate; }
+@keyframes farm-snake-startle { to { transform:translateY(-7px) rotate(22deg) scale(1.12); } }
+.farm-grain-progress { display:flex; align-items:center; justify-content:space-between; gap:12px; color:#f1d89e; font-size:12px; font-weight:800; }
+.farm-grain-slots { display:flex; gap:6px; }
+.farm-grain-slots span { display:grid; width:31px; height:31px; place-items:center; border:1px solid rgba(241,220,181,.24); border-radius:7px; background:rgba(255,255,255,.045); filter:grayscale(1); opacity:.35; transition:filter 160ms ease,opacity 160ms ease,background 160ms ease; }
+.farm-grain-slots span.is-collected { border-color:rgba(226,192,109,.62); background:rgba(183,139,52,.16); filter:none; opacity:1; }
+.farm-grain-instruction { margin:16px 0 8px; color:rgba(248,242,228,.74); font-size:12px; line-height:1.5; }
+.farm-grain-instruction kbd,.farm-grain-game-actions kbd { display:inline-grid; min-width:48px; height:22px; place-items:center; border:1px solid rgba(255,245,218,.26); border-radius:5px; padding:0 6px; color:#fff2d6; background:rgba(0,0,0,.28); font:700 10px 'DM Sans','Segoe UI',sans-serif; }
+.farm-grain-meter { position:relative; height:25px; overflow:hidden; border:1px solid rgba(241,220,181,.36); border-radius:999px; background:linear-gradient(90deg,#6b2726 0%,#a05a35 27%,#97793d 50%,#a05a35 73%,#6b2726 100%); box-shadow:inset 0 2px 6px rgba(0,0,0,.5); }
+.farm-grain-safe-zone { position:absolute; top:2px; bottom:2px; width:20%; border:1px solid rgba(188,225,147,.88); border-radius:999px; background:rgba(101,157,83,.86); box-shadow:0 0 16px rgba(145,203,111,.54); }
+.farm-grain-needle { position:absolute; top:-3px; bottom:-3px; width:4px; border:1px solid #fff4bd; border-radius:4px; background:#fff0a5; box-shadow:0 0 9px rgba(255,230,136,.95); transform:translateX(-50%); }
+.farm-grain-game-status { min-height:38px; margin:13px 0 0; color:#eddcae; font-size:12px; line-height:1.5; }
+.farm-grain-game-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:12px; }
+.farm-grain-game-actions [hidden] { display:none; }
+.farm-grain-game-actions .farm-cutscene-button { min-width:180px; }
+.farm-grain-game-actions kbd { margin-left:5px; color:#30271b; background:rgba(255,255,255,.47); border-color:rgba(64,48,20,.22); }
+.experience.is-farm-grain-game .farm-title,
+.experience.is-farm-grain-game .farm-joystick,
+.experience.is-farm-grain-game .interior-hint,
+.experience.is-farm-grain-game .leave-button,
+.experience.is-farm-grain-game .map-open-button,
+.experience.is-farm-grain-game .farm-inventory { display:none !important; }
+.experience.is-farm-game .farm-title,
+.experience.is-farm-game .farm-joystick,
+.experience.is-farm-game .interior-hint,
+.experience.is-farm-game .leave-button,
+.experience.is-farm-game .map-open-button { display:none !important; }
+.farm-inventory { position:absolute; z-index:12; top:auto; left:50%; right:auto; bottom:max(12px,env(safe-area-inset-bottom)); display:none; gap:7px; justify-items:center; transform:translateX(-50%); pointer-events:none; }
+.farm-inventory[hidden] { display:none !important; }
+.experience.is-farm .farm-inventory:not([hidden]) { display:grid; }
+.farm-inventory-label { padding:4px 8px; border:1px solid rgba(241,220,181,.32); border-radius:999px; color:#fff5da; background:rgba(31,37,31,.78); font-size:10px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+.farm-inventory-slots { display:flex; gap:7px; pointer-events:auto; }
+.farm-inventory-slot { position:relative; display:grid; width:62px; height:62px; place-items:center; border:1px solid rgba(241,220,181,.35); border-radius:14px; padding:5px; color:#fff5da; background:rgba(31,37,31,.72); box-shadow:0 8px 24px rgba(25,23,17,.24); cursor:pointer; touch-action:manipulation; transition:transform 150ms ease,border-color 150ms ease,background 150ms ease; }
+.farm-inventory-slot:disabled { cursor:default; opacity:.5; }
+.farm-inventory-slot:not(:disabled):hover { transform:translateY(-2px); }
+.farm-inventory-slot.is-selected { border-color:#ffe19c; background:rgba(106,82,42,.92); box-shadow:0 0 0 2px rgba(255,225,156,.22),0 8px 24px rgba(25,23,17,.3); }
+.farm-inventory-slot kbd { position:absolute; top:4px; left:5px; display:grid; width:17px; height:17px; place-items:center; border:1px solid rgba(255,245,218,.35); border-radius:5px; color:#fff5da; background:rgba(0,0,0,.24); font:700 9px 'DM Sans','Segoe UI',sans-serif; }
+.farm-inventory-icon { display:grid; place-items:center; width:38px; height:34px; margin-top:5px; }
+.farm-inventory-icon svg { width:100%; height:100%; overflow:visible; filter:drop-shadow(0 2px 3px rgba(0,0,0,.3)); }
+.farm-inventory-name { position:absolute; right:3px; bottom:2px; left:3px; overflow:hidden; color:rgba(255,245,218,.8); font-size:8px; font-weight:700; line-height:1; text-align:center; text-overflow:ellipsis; white-space:nowrap; }
+.farm-vuvuzela-use { display:flex; align-items:center; gap:8px; min-height:38px; border:1px solid rgba(255,235,184,.72); border-radius:999px; padding:6px 13px; color:#282116; background:linear-gradient(145deg,#fff1c8,#e7c77f); box-shadow:0 6px 18px rgba(25,23,17,.24); font-size:12px; font-weight:800; cursor:pointer; touch-action:manipulation; pointer-events:auto; }
+.farm-vuvuzela-use[hidden] { display:none !important; }
+.farm-vuvuzela-use kbd { display:grid; min-width:19px; height:19px; place-items:center; border:1px solid rgba(64,48,20,.25); border-radius:5px; background:rgba(255,255,255,.55); font:700 10px 'DM Sans','Segoe UI',sans-serif; }
+.farm-pickup-focus { position:absolute; z-index:17; top:max(86px,calc(env(safe-area-inset-top) + 76px)); left:50%; display:grid; gap:5px; justify-items:center; min-width:170px; transform:translateX(-50%); color:#fff5da; text-align:center; text-shadow:0 2px 14px rgba(15,18,14,.7); pointer-events:none; animation:farm-pickup-focus 1.8s ease-in-out infinite; }
+.farm-pickup-focus[hidden] { display:none !important; }
+.farm-pickup-focus span { color:#ffe2a5; font-size:9px; font-weight:800; letter-spacing:.2em; }
+.farm-pickup-focus strong { font:500 clamp(23px,4vw,36px)/1.1 'Playfair Display',Georgia,serif; }
+@keyframes farm-pickup-focus { 0%,100% { opacity:.78; transform:translate(-50%,0) scale(.98); } 50% { opacity:1; transform:translate(-50%,-4px) scale(1.02); } }
+.experience.is-farm-cutscene .farm-inventory,
+.experience.is-farm-music-quiz .farm-inventory,
+.experience.is-farm-game .farm-inventory { display:none !important; }
+.experience.is-farm-item-pickup .audio-player { opacity:.28; transition:opacity 180ms ease; }
+.farm-music-quiz { position:absolute; z-index:20; inset:0; display:grid; place-items:center; overflow:auto; padding:20px; background:rgba(9,15,14,.68); backdrop-filter:blur(9px); }
+.farm-music-quiz[hidden] { display:none; }
+.farm-music-quiz-card { width:min(530px,100%); max-height:92dvh; overflow:auto; border:1px solid rgba(241,220,181,.62); border-radius:14px; padding:clamp(18px,4vw,27px); color:#fff8e9; background:linear-gradient(145deg,rgba(31,37,31,.98),rgba(22,27,25,.98)); box-shadow:0 20px 70px rgba(0,0,0,.46); }
+.farm-music-quiz-card h2 { margin:0 0 7px; color:#fff4db; font:500 clamp(24px,5vw,32px)/1.15 'Playfair Display',Georgia,serif; }
+.farm-music-quiz-speaker { margin:0 0 8px; color:#ffdfa8; font-size:12px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; }
+.farm-music-quiz-prompt { margin:0 0 13px; color:rgba(255,248,233,.88); font-size:14px; line-height:1.55; }
+.farm-quiz-visual { display:grid; place-items:center; min-height:190px; margin:0 auto 15px; overflow:hidden; border:1px solid #d5c6a5; border-radius:9px; color:#17251c; background:#fffdf6; }
+.farm-quiz-visual svg { display:block; width:min(100%,290px); height:auto; max-height:245px; }
+.farm-quiz-visual svg > text:first-of-type { display:none; }
+.farm-quiz-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.farm-quiz-choice { min-height:46px; border:1px solid rgba(245,221,179,.42); border-radius:8px; padding:9px 10px; color:#fff5de; background:rgba(255,255,255,.07); font:600 12px/1.35 'DM Sans','Segoe UI',sans-serif; cursor:pointer; }
+.farm-quiz-choice:hover { border-color:#e7c48c; background:rgba(231,196,140,.13); }
+.farm-quiz-choice.is-correct { border-color:#97c99b; color:#d5f3d7; background:rgba(74,132,81,.26); }
+.farm-quiz-choice:disabled { cursor:default; }
+.farm-music-quiz-feedback { min-height:20px; margin:11px 0 0; color:#f1d89e; font-size:12px; line-height:1.45; }
+.experience.is-farm-music-quiz .farm-title,
+.experience.is-farm-music-quiz .farm-joystick,
+.experience.is-farm-music-quiz .interior-hint,
+.experience.is-farm-music-quiz .leave-button,
+.experience.is-farm-music-quiz .map-open-button { display:none !important; }
+.experience.is-farm-arrival .farm-inventory { display:none !important; }
+.farm-race-overlay { position:absolute; z-index:20; inset:0; display:grid; place-items:center; overflow:auto; padding:clamp(12px,3vw,26px); background:radial-gradient(ellipse at 50% 25%,rgba(87,105,66,.46),rgba(7,12,15,.9) 78%); backdrop-filter:blur(8px); }
+.farm-race-overlay[hidden] { display:none; }
+.farm-race-card { width:min(680px,100%); max-height:94dvh; overflow:auto; border:1px solid rgba(233,207,158,.62); border-radius:15px; padding:clamp(18px,3.8vw,28px); color:#fff8e9; background:linear-gradient(150deg,rgba(31,39,33,.98),rgba(19,25,24,.99)); box-shadow:0 24px 80px rgba(0,0,0,.62),inset 0 0 35px rgba(255,221,157,.035); }
+.farm-race-card h2 { margin:0 0 9px; color:#fff4db; font:500 clamp(24px,5vw,34px)/1.12 'Playfair Display',Georgia,serif; }
+#farm-race-selection[hidden],#farm-race-countdown[hidden],#farm-race-lanes[hidden],#farm-race-shout[hidden],#farm-race-spectators[hidden],#farm-race-run[hidden],#farm-race-result[hidden],#farm-race-close[hidden] { display:none !important; }
+.farm-race-route { display:flex; flex-wrap:wrap; gap:5px 8px; align-items:center; margin:0; color:#e4c990; font-size:9px; font-weight:800; letter-spacing:.11em; }
+.farm-race-status { min-height:20px; margin:13px 0 15px; color:rgba(255,248,233,.79); font-size:12px; line-height:1.5; }
+.farm-race-choice-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.farm-race-choice { display:flex; min-height:58px; align-items:center; gap:10px; border:1px solid rgba(245,221,179,.32); border-radius:9px; padding:8px 11px; color:#fff5de; text-align:left; background:rgba(255,255,255,.055); cursor:pointer; transition:transform 150ms ease,border-color 150ms ease,background 150ms ease; }
+.farm-race-choice:hover { transform:translateY(-1px); border-color:rgba(231,196,140,.8); background:rgba(231,196,140,.1); }
+.farm-race-choice[aria-pressed="true"] { border-color:#f0d093; background:rgba(181,138,63,.24); box-shadow:0 0 0 2px rgba(240,208,147,.12); }
+.farm-race-choice > span { font-size:25px; }
+.farm-race-choice strong { font-size:11px; line-height:1.25; }
+.farm-race-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+.farm-race-cancel { color:#fff4db; background:rgba(255,255,255,.08); }
+.farm-race-countdown { display:flex; min-height:118px; align-items:center; justify-content:center; gap:20px; margin:14px 0; border:1px solid rgba(233,207,158,.24); border-radius:11px; color:#eed9ae; background:linear-gradient(120deg,rgba(105,67,41,.3),rgba(52,68,45,.28)); }
+.farm-race-countdown > span { font-size:12px; }
+.farm-race-countdown > strong { display:grid; width:72px; height:72px; place-items:center; border:2px solid rgba(241,214,162,.78); border-radius:50%; color:#fff0c8; background:rgba(0,0,0,.25); box-shadow:0 0 28px rgba(238,197,122,.16); font:700 45px/1 'Playfair Display',Georgia,serif; animation:farm-race-count 700ms ease both; }
+@keyframes farm-race-count { from { transform:scale(.7); opacity:.25; } to { transform:scale(1); opacity:1; } }
+.farm-race-lanes { display:grid; gap:8px; }
+.farm-race-lane { display:grid; gap:4px; }
+.farm-race-lane-label { display:flex; justify-content:space-between; gap:10px; color:rgba(255,248,233,.88); font-size:10px; }
+.farm-race-lane-label > span { color:rgba(255,248,233,.44); font-size:9px; }
+.farm-race-lane.is-player .farm-race-lane-label > strong { color:#f3d48f; }
+.farm-race-lane-track { position:relative; height:17px; overflow:visible; border:1px solid rgba(232,218,180,.25); border-radius:999px; background:repeating-linear-gradient(90deg,rgba(231,228,198,.1) 0 1px,transparent 1px 20%),linear-gradient(90deg,rgba(107,73,45,.56),rgba(63,82,52,.52)); }
+.farm-race-lane-fill { position:absolute; top:0; bottom:0; left:0; width:0; border-radius:999px; background:linear-gradient(90deg,rgba(189,146,69,.32),rgba(222,181,96,.82)); transition:width 80ms linear; }
+.farm-race-lane-runner { position:absolute; z-index:1; top:50%; left:0; display:grid; width:26px; height:26px; place-items:center; border:1px solid rgba(255,247,226,.7); border-radius:50%; background:#25352b; box-shadow:0 2px 6px rgba(0,0,0,.36); font-size:16px; line-height:1; transform:translate(-50%,-50%); transition:left 80ms linear; }
+.farm-race-animal-icon { position:relative; z-index:1; font-size:16px; }
+.farm-race-brazil-flag { position:absolute; z-index:0; top:-14px; left:-18px; transform-origin:right bottom; animation:farm-flag-wave .38s ease-in-out infinite alternate; font-size:15px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.55)); }
+@keyframes farm-flag-wave { from { rotate:-13deg; } to { rotate:15deg; } }
+.farm-race-lane.is-player .farm-race-lane-runner { border-color:#f3d48f; background:#654a2d; }
+.farm-race-shout { min-height:20px; margin:12px 0 0; color:#ffe2a5; font:600 15px 'Playfair Display',Georgia,serif; text-align:center; }
+.farm-race-spectators { display:flex; justify-content:center; gap:9px; margin:14px 0 4px; }
+.farm-race-spectator { display:flex; min-width:90px; align-items:center; justify-content:center; gap:8px; border:1px solid rgba(245,221,179,.2); border-radius:999px; padding:6px 10px; color:rgba(255,248,233,.85); background:rgba(255,255,255,.045); font-size:10px; }
+.farm-pom-poms { display:flex; align-items:center; gap:3px; }
+.farm-pom-poms i { display:block; width:11px; height:11px; border-radius:50%; background:var(--pom-color); box-shadow:0 0 7px var(--pom-color); animation:farm-pom-wave .58s ease-in-out infinite alternate; }
+.farm-pom-poms i:nth-child(2) { animation-delay:.29s; }
+.pom-yellow { --pom-color:#f0cc57; }.pom-pink { --pom-color:#ec83a6; }.pom-blue { --pom-color:#72b9df; }
+@keyframes farm-pom-wave { from { transform:translateY(3px) rotate(-12deg); } to { transform:translateY(-3px) rotate(12deg); } }
+.farm-race-run { display:block; min-width:180px; margin:12px auto 0; }
+.farm-race-run kbd { margin-left:6px; border:1px solid rgba(64,48,20,.22); border-radius:5px; padding:3px 6px; color:#30271b; background:rgba(255,255,255,.47); font:700 10px 'DM Sans','Segoe UI',sans-serif; }
+.farm-race-result { margin:12px 0 0; text-align:center; }
+.farm-race-badge { display:block; margin-bottom:5px; font-size:39px; filter:drop-shadow(0 3px 9px rgba(247,205,97,.42)); }
+.farm-race-result h3 { margin:0; color:#f2d394; font:500 clamp(22px,5vw,31px)/1.15 'Playfair Display',Georgia,serif; }
+.farm-race-result p { margin:8px 0 0; color:rgba(255,248,233,.8); font-size:12px; line-height:1.5; }
+.farm-race-close { display:block; margin:15px 0 0 auto; }
+.farm-race-overlay.is-3d-race { display:block; overflow:hidden; padding:0; pointer-events:none; background:linear-gradient(180deg,rgba(8,16,19,.4),transparent 30%,transparent 68%,rgba(8,15,12,.54)); backdrop-filter:none; }
+.farm-race-overlay.is-3d-race .farm-race-card { position:relative; width:100%; height:100%; max-height:none; overflow:visible; border:0; border-radius:0; padding:0; background:transparent; box-shadow:none; pointer-events:none; }
+.farm-race-overlay.is-3d-race .farm-cutscene-eyebrow { position:absolute; top:max(14px,env(safe-area-inset-top)); left:max(16px,env(safe-area-inset-left)); margin:0; color:#f1d395; text-shadow:0 2px 6px #17201c; }
+.farm-race-overlay.is-3d-race .farm-race-card h2 { position:absolute; top:max(32px,calc(env(safe-area-inset-top) + 18px)); left:max(16px,env(safe-area-inset-left)); margin:0; color:#fff5df; font-size:clamp(20px,4vw,30px); text-shadow:0 2px 8px rgba(0,0,0,.8); }
+.farm-race-overlay.is-3d-race .farm-race-route,
+.farm-race-overlay.is-3d-race .farm-race-lanes,
+.farm-race-overlay.is-3d-race .farm-race-spectators { display:none !important; }
+.farm-race-overlay.is-3d-race .farm-race-status { position:absolute; bottom:max(18px,env(safe-area-inset-bottom)); left:16px; max-width:min(44vw,420px); margin:0; border:1px solid rgba(255,244,218,.28); border-radius:9px; padding:10px 13px; color:#fff5df; background:rgba(22,31,27,.76); box-shadow:0 3px 14px rgba(0,0,0,.32); font-size:12px; pointer-events:none; }
+.farm-race-overlay.is-3d-race .farm-race-countdown { position:absolute; top:50%; left:50%; display:flex; min-height:0; align-items:center; gap:0; margin:0; border:0; background:none; transform:translate(-50%,-50%); }
+.farm-race-overlay.is-3d-race .farm-race-countdown > span { position:absolute; bottom:calc(100% + 10px); width:max-content; max-width:80vw; border-radius:999px; padding:7px 12px; color:#fff5df; background:rgba(22,31,27,.72); font-weight:800; text-align:center; }
+.farm-race-overlay.is-3d-race .farm-race-countdown > strong { width:clamp(76px,13vw,112px); height:clamp(76px,13vw,112px); border-width:3px; background:rgba(28,36,29,.72); font-size:clamp(48px,8vw,68px); }
+.farm-race-overlay.is-3d-race .farm-race-shout { position:absolute; top:max(83px,calc(env(safe-area-inset-top) + 69px)); left:50%; width:max-content; max-width:88vw; margin:0; border-radius:999px; padding:8px 14px; color:#fff0c8; background:rgba(25,34,27,.72); text-shadow:0 1px 5px #34291e; transform:translateX(-50%); pointer-events:none; }
+.farm-race-overlay.is-3d-race .farm-race-run { position:absolute; right:max(18px,env(safe-area-inset-right)); bottom:max(18px,env(safe-area-inset-bottom)); min-width:150px; margin:0; pointer-events:auto; touch-action:manipulation; }
+.farm-splash-overlay { position:absolute; z-index:20; inset:0; padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 16px max(16px,env(safe-area-inset-left)); pointer-events:none; background:linear-gradient(180deg,rgba(8,16,19,.5),transparent 39%,transparent 75%,rgba(8,15,12,.35)); }
+.farm-splash-overlay[hidden] { display:none; }
+.farm-splash-card { width:min(430px,calc(100vw - 32px)); border:1px solid rgba(233,207,158,.58); border-radius:13px; padding:15px 17px; color:#fff8e9; background:rgba(25,34,29,.82); box-shadow:0 12px 35px rgba(0,0,0,.28); backdrop-filter:blur(7px); pointer-events:none; }
+.farm-splash-card h2 { margin:2px 0 7px; color:#fff4db; font:500 clamp(20px,4vw,27px)/1.12 'Playfair Display',Georgia,serif; }
+.farm-splash-status { min-height:36px; margin:0; color:rgba(255,248,233,.88); font-size:12px; line-height:1.5; }
+.farm-splash-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; margin-top:10px; }
+.farm-splash-actions button { min-height:40px; padding:9px 13px; pointer-events:auto; touch-action:manipulation; }
+.farm-splash-actions button[hidden] { display:none !important; }
+.experience.is-farm-splash .farm-title,
+.experience.is-farm-splash .interior-hint,
+.experience.is-farm-splash .leave-button,
+.experience.is-farm-splash .map-open-button,
+.experience.is-farm-splash .farm-inventory { display:none !important; }
+.experience.is-farm-race .farm-title,
+.experience.is-farm-race .farm-joystick,
+.experience.is-farm-race .interior-hint,
+.experience.is-farm-race .leave-button,
+.experience.is-farm-race .map-open-button,
+.experience.is-farm-race .farm-inventory { display:none !important; }
+.farm-jump-button { position:absolute; z-index:11; right:max(22px,env(safe-area-inset-right)); bottom:max(26px,env(safe-area-inset-bottom)); display:flex; align-items:center; gap:9px; min-height:48px; border:1px solid rgba(255,241,207,.74); border-radius:999px; padding:10px 17px; color:#2b2417; background:linear-gradient(145deg,#fff1c8,#e7c77f); box-shadow:0 7px 22px rgba(25,23,17,.34); font-weight:800; cursor:pointer; touch-action:manipulation; }
+.farm-jump-button[hidden] { display:none !important; }
+.farm-jump-button span { display:grid; width:21px; height:21px; place-items:center; border:1px solid rgba(64,48,20,.25); border-radius:6px; background:rgba(255,255,255,.55); }
+.experience.is-farm-cutscene .farm-jump-button,.experience.is-farm-race .farm-jump-button,.experience.is-farm-grain-game .farm-jump-button { display:none !important; }
+@media (max-width:700px) {
+  .farm-entry-panel { top:47%; left:7vw; width:86vw; transform:translateY(-40%); }
+  .farm-entry-panel h1 { font-size:clamp(40px,10.5vw,58px); }
+  .farm-entry-panel .welcome-copy { max-width:31ch; font-size:12px; }
+  .farm-entry-panel .eyebrow { margin-bottom:14px; font-size:9px; }
+  .farm-cutscene { padding:14px 12px max(14px,env(safe-area-inset-bottom)); }
+  .farm-cutscene-card { max-height:78dvh; padding:20px 18px; }
+  .farm-cutscene-answer-row { flex-direction:column; }
+  .farm-cutscene-answer-row .farm-cutscene-button { width:100%; }
+  .farm-game-overlay { padding:12px; }
+  .farm-game-card { max-height:88dvh; padding:20px 18px; }
+  .farm-music-quiz { padding:10px; }
+  .farm-music-quiz-card { max-height:94dvh; padding:18px 15px; }
+  .farm-quiz-visual { min-height:158px; }
+  .farm-quiz-visual svg { width:min(100%,240px); max-height:200px; }
+  .farm-quiz-choices { grid-template-columns:1fr; gap:6px; }
+  .farm-quiz-choice { min-height:42px; text-align:left; }
+  .farm-grain-game { padding:12px; }
+  .farm-grain-game-card { max-height:94dvh; padding:18px 15px; }
+  .farm-grain-game-heading { display:block; }
+  .farm-grain-snake { display:inline-block; margin-top:10px; }
+  .farm-grain-table { min-height:72px; margin:15px 0 12px; }
+  .farm-grain-game-actions { flex-direction:column; }
+  .farm-grain-game-actions .farm-cutscene-button { width:100%; }
+  .farm-race-overlay { padding:9px; }
+  .farm-race-card { max-height:96dvh; padding:18px 14px; }
+  .farm-race-choice-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .farm-race-choice { min-height:52px; gap:7px; padding:7px 8px; }
+  .farm-race-choice > span { font-size:22px; }
+  .farm-race-actions { flex-direction:column; }
+  .farm-race-actions .farm-cutscene-button { width:100%; }
+  .farm-race-countdown { min-height:92px; gap:12px; }
+  .farm-race-countdown > strong { width:60px; height:60px; font-size:38px; }
+  .farm-race-spectators { gap:5px; }
+  .farm-race-spectator { min-width:0; gap:5px; padding:6px 8px; font-size:9px; }
+  .farm-race-lanes { gap:7px; }
+  .farm-race-lane-label { font-size:9px; }
+  .farm-race-run { width:100%; }
+  .farm-jump-button { right:14px; bottom:max(18px,env(safe-area-inset-bottom)); min-height:46px; }
+  .farm-splash-overlay { padding:10px; }
+  .farm-splash-card { width:min(390px,calc(100vw - 20px)); padding:12px 13px; }
+  .farm-splash-status { min-height:28px; font-size:11px; }
+  .farm-inventory { bottom:max(10px,env(safe-area-inset-bottom)); }
+  .farm-inventory-slot { width:56px; height:56px; }
+}
+.flight-transition { position: absolute; z-index: 30; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; visibility: hidden; background: radial-gradient(ellipse at 75% 70%, rgba(255,229,166,.86), rgba(255,244,218,.08) 55%, transparent 72%); }
+.flight-transition.is-active { visibility: visible; animation: flight-wash 2.7s ease-in-out both; }
+.flight-sun { position: absolute; width: min(45vw, 520px); aspect-ratio: 1; border-radius: 50%; right: -14vw; bottom: -27vw; background: radial-gradient(circle, rgba(255,251,228,.95), rgba(255,211,114,.42) 36%, transparent 71%); }
+.flight-trail { position: absolute; width: 120vw; height: 7px; left: -130vw; top: 50%; transform: rotate(-27deg); border-radius: 50%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.85), rgba(255,237,196,.3), transparent); filter: blur(5px); }
+.flight-plane { position: absolute; width: clamp(72px, 12vw, 150px); left: -18%; top: 83%; fill: #fff8e8; filter: drop-shadow(0 4px 14px rgba(126,91,46,.45)); }
+.flight-transition.is-active .flight-plane { animation: plane-cross 2.7s cubic-bezier(.45,.02,.22,1) both; }
+.flight-transition.is-active .flight-trail { animation: trail-cross 2.7s ease-out both; }
+.flight-transition.is-active.is-returning .flight-plane { animation-name: plane-return; }
+.flight-transition.is-active.is-returning .flight-trail { animation-name: trail-return; }
+@keyframes plane-cross { 0% { left: -18%; top: 83%; transform: rotate(-9deg) scale(.72); } 100% { left: 104%; top: 8%; transform: rotate(-9deg) scale(1.05); } }
+@keyframes plane-return { 0% { left: 104%; top: 8%; transform: rotate(171deg) scale(1.05); } 100% { left: -18%; top: 83%; transform: rotate(171deg) scale(.72); } }
+@keyframes trail-cross { 0% { left: -130vw; opacity: 0; } 22% { opacity: .8; } 100% { left: 25vw; opacity: 0; } }
+@keyframes trail-return { 0% { left: 25vw; opacity: 0; } 22% { opacity: .8; } 100% { left: -130vw; opacity: 0; } }
+@keyframes flight-wash { 0% { opacity: 0; } 28% { opacity: .95; } 72% { opacity: .8; } 100% { opacity: 0; } }
+
+.gift-modal.is-farm-photo {
+  display: grid;
+  width: min(96vw, 1240px);
+  max-height: 96vh;
+  max-height: 96dvh;
+  overflow: hidden;
+  padding: 52px 14px 14px;
+  background: rgba(15, 20, 18, 0.96);
+}
+.gift-modal.is-farm-photo .modal-copy {
+  display: grid;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+}
+.farmhouse-lightbox { display: grid; width: 100%; height: 100%; min-height: 0; margin: 0; place-items: center; }
+.farmhouse-lightbox img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(82vh, calc(96vh - 78px));
+  max-height: min(82dvh, calc(96dvh - 78px));
+  border: 1px solid rgba(240, 226, 198, 0.52);
+  object-fit: contain;
+  box-shadow: 0 10px 38px rgba(0, 0, 0, 0.4);
 }
