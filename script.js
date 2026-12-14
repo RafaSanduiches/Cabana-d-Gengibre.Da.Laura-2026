@@ -1183,12 +1183,13 @@ function startExperience() {
         showToast('Primeiro ajuda a Maju; depois podes fazer o desafio musical.');
         return;
       }
-      if (!farmChickenQuest.delivered || !farmPigletQuest.completed || !farmBeethovenUnlocked) {
+      if (!farmChickenQuest.delivered || !farmPigletQuest.completed || !farmBeethovenUnlocked || !farmSplash.completed) {
         const missing = [];
         if (!farmChickenQuest.delivered) missing.push('levar os grãos aos primos');
         if (!farmPigletQuest.completed) missing.push('devolver os dois filhotes à Rosinha');
         if (!farmBeethovenUnlocked) missing.push('ajudar o Beethoven a sair do ovo');
-        showToast(`Antes do desafio musical, falta ${missing.join(', ')}.`);
+        if (!farmSplash.completed) missing.push('completar o desafio da Valentina no lago');
+        showToast(`Antes de falares com Helena e Arlindo, falta ${missing.join(', ')}.`);
         return;
       }
       if (!farmMusicQuiz.completed) {
@@ -2698,9 +2699,13 @@ function startExperience() {
     }
     if (farmCutscene.phase === 'beethoven-laura') {
       farmFx.startBeethovenWolf();
+      showBeethovenDialogue('beethoven-wolf-hungry', 'Lobo', 'fome...', new THREE.Vector3(60, 0.8, -60.4));
+      return;
+    }
+    if (farmCutscene.phase === 'beethoven-wolf-hungry') {
       farmCutscene.phase = 'beethoven-wolf-approach';
       farmCutscenePanel.hidden = true;
-      farmCutscene.revealTimer = 1.15;
+      farmCutscene.revealTimer = 0.45;
       return;
     }
     if (farmCutscene.phase === 'beethoven-rawr') {
